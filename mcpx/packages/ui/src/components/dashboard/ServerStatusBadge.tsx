@@ -35,21 +35,29 @@ type ServerStatusBadgeProps = Omit<
   "children" | "tone" | "showDot"
 > & {
   status: ServerStatusBadgeStatus;
+  blockedByAdmin?: boolean;
 };
+
+const BLOCKED_BY_ADMIN_LABEL = "Blocked by admin";
 
 export function ServerStatusBadge({
   className,
   status,
+  blockedByAdmin = false,
   ...props
 }: ServerStatusBadgeProps) {
+  const isBlocked = blockedByAdmin && status === "connection_failed";
+  const label = isBlocked
+    ? BLOCKED_BY_ADMIN_LABEL
+    : SERVER_STATUS_LABELS[status];
   return (
     <SemanticBadge
       {...props}
-      tone={SERVER_STATUS_TONES[status]}
-      title={SERVER_STATUS_LABELS[status]}
+      tone={isBlocked ? "warning" : SERVER_STATUS_TONES[status]}
+      title={label}
       className={className}
     >
-      {SERVER_STATUS_LABELS[status]}
+      {label}
     </SemanticBadge>
   );
 }

@@ -254,4 +254,53 @@ describe("transformConfigurationData live-state mapping", () => {
     expect(agent.visibleTools).toEqual([]);
     expect(agent.connectionState).toBe("connected");
   });
+
+  it("flags a server whose catalog item is missing as blocked by admin", () => {
+    const [server] = createSystemState([
+      {
+        _type: "stdio",
+        args: [],
+        catalogItemId: "gone",
+        command: "npx",
+        env: {},
+        name: "atlassian",
+        originalTools: [],
+        state: {
+          type: "connection-failed",
+          error: {
+            name: "ServerBlockedByAdminError",
+            message: 'Server "atlassian" is not available in the catalog',
+          },
+          reason: "blocked-by-admin",
+        },
+        tools: [],
+        usage: { callCount: 0, lastCalledAt: undefined },
+      },
+    ]).targetServers.map(mapTargetServerToMcpServer);
+
+    expect(server.status).toBe("connection_failed");
+    expect(server.blockedByAdmin).toBe(true);
+    expect(server.connectionError).toBe("Blocked by admin");
+  });
+
+  it("does not flag other connection failures as blocked by admin", () => {
+    const [server] = createSystemState([
+      {
+        _type: "stdio",
+        args: [],
+        command: "npx",
+        env: {},
+        name: "broken",
+        originalTools: [],
+        state: {
+          type: "connection-failed",
+          error: { name: "FailedToConnectToTargetServer", message: "boom" },
+        },
+        tools: [],
+        usage: { callCount: 0, lastCalledAt: undefined },
+      },
+    ]).targetServers.map(mapTargetServerToMcpServer);
+
+    expect(server.blockedByAdmin).toBe(false);
+  });
 });

@@ -16,7 +16,12 @@ const stubTargetClients = {} as UpstreamHandler;
 const stubConfigService = {} as ConfigService;
 
 function createSetupManager(): SetupManager {
-  return new SetupManager(stubTargetClients, stubConfigService, noOpLogger);
+  return new SetupManager(
+    stubTargetClients,
+    stubConfigService,
+    { isServerAvailable: () => true },
+    noOpLogger,
+  );
 }
 
 const echoServer: TargetServer = {
@@ -324,12 +329,56 @@ describe("SetupManager", () => {
       };
     }
 
+    it("adds a server the catalog does not allow as blocked and keeps it in the echo", async () => {
+      const linked = { ...calculatorServer, catalogItemId: "removed-item" };
+      const upstream = {
+        servers: [] as TargetServer[],
+        addClient: jest.fn(async (server: TargetServer) => {
+          upstream.servers.push(server);
+        }),
+        addBlockedClient: jest.fn(async (server: TargetServer) => {
+          upstream.servers.push(server);
+        }),
+        removeClient: jest.fn(async () => {}),
+      };
+      const config = createFakeConfigService();
+      const manager = new SetupManager(
+        upstream as unknown as UpstreamHandler,
+        config as unknown as ConfigService,
+        {
+          isServerAvailable: (server) =>
+            server.catalogItemId !== linked.catalogItemId,
+        },
+        noOpLogger,
+      );
+      const echoed = await manager.applySetup({
+        setupId: "stale-setup",
+        targetServers: {
+          [echoServer.name]: { initiation: echoServer },
+          [linked.name]: {
+            initiation: linked,
+            catalogItemId: linked.catalogItemId,
+          },
+        },
+        config: {},
+      });
+      expect(upstream.addClient).toHaveBeenCalledWith(echoServer);
+      expect(upstream.addBlockedClient).toHaveBeenCalledWith(linked);
+      expect(Object.keys(echoed.targetServers).sort()).toEqual(
+        [echoServer.name, linked.name].sort(),
+      );
+      expect(echoed.targetServers[linked.name]?.catalogItemId).toBe(
+        linked.catalogItemId,
+      );
+    });
+
     it("keeps servers that were added successfully when another server in the same batch fails to add", async () => {
       const upstreamHandler = createFakeUpstreamHandler();
       const configService = createFakeConfigService();
       const manager = new SetupManager(
         upstreamHandler as unknown as UpstreamHandler,
         configService as unknown as ConfigService,
+        { isServerAvailable: () => true },
         noOpLogger,
       );
 

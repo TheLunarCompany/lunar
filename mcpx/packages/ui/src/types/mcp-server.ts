@@ -59,6 +59,7 @@ export type McpServer = {
   name: string;
   status: McpServerStatus;
   connectionError?: string | null;
+  blockedByAdmin?: boolean;
   missingEnvVars?: MissingEnvVar[];
   tools: Array<McpServerTool>;
   prompts?: Array<McpServerPrompt>;

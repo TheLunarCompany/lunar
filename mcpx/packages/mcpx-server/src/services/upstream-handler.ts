@@ -33,7 +33,7 @@ import {
   TokenExpiredError,
 } from "../errors.js";
 import { RemoteTargetServer, TargetServer } from "../model/target-servers.js";
-import { CatalogChange, CatalogManagerI } from "./catalog-manager.js";
+import { CatalogManagerI } from "./catalog-manager.js";
 import {
   ExtendedClientI,
   isTransportError,
@@ -68,6 +68,8 @@ import {
   ConnectedTargetClient,
   ConnectingTargetClient,
   PendingAuthTargetClient,
+  blockedByAdmin,
+  isBlockedByAdmin,
   isConnected,
   isConnectionFailed,
   isConnecting,
@@ -322,7 +324,7 @@ export class UpstreamHandler
     });
     this.initialized = true;
     this.startTokenExpiryMonitor();
-    this.catalogManager.subscribe((change) => this.onCatalogChange(change));
+    this.catalogManager.subscribe(() => this.onCatalogChange());
 
     // Refresh on toolExtensions change — upstream won't notify since
     // extensions originate in our own config.
@@ -356,27 +358,41 @@ export class UpstreamHandler
     }
   }
 
-  private async onCatalogChange(change: CatalogChange): Promise<void> {
-    for (const serverName of change.removedServers) {
-      if (this._clientsByService.has(normalizeServerName(serverName))) {
-        this.logger.info("Disconnecting server removed from catalog", {
-          serverName,
+  // A server the catalog no longer allows stays in the setup, disconnected and
+  // shown as blocked by admin. It reconnects when the catalog allows it again.
+  private async onCatalogChange(): Promise<void> {
+    for (const [name, client] of [...this._clientsByService]) {
+      const isAvailable = this.catalogManager.isServerAvailable(
+        client.targetServer,
+      );
+      if (!isAvailable && !isBlockedByAdmin(client)) {
+        await this.blockClient(client);
+      } else if (isAvailable && isBlockedByAdmin(client)) {
+        this.logger.info("Reconnecting server allowed again by catalog", {
+          name,
         });
-        await this.removeClient(serverName);
+        this.reconnectAttemptsByServer.delete(name);
+        // The admin just allowed it, so do not wait out the backoff delay.
+        this.enqueueReconnect(client.targetServer.name, 0);
       }
     }
+  }
 
-    if (change.strictnessChanged) {
-      for (const [normalizedName] of [...this._clientsByService.entries()]) {
-        if (!this.catalogManager.isServerApproved(normalizedName)) {
-          this.logger.info(
-            "Removing unapproved server after strictness change",
-            { serverName: normalizedName },
-          );
-          await this.removeClient(normalizedName);
-        }
-      }
+  private async blockClient(client: TargetClient): Promise<void> {
+    const { name } = client.targetServer;
+    this.logger.info("Blocking server no longer allowed by catalog", { name });
+    this._watchdog.unwatch(name);
+    this.cancelReconnect(name);
+    if (isConnected(client)) {
+      // OAuth tokens are kept so the server reconnects without a new sign-in.
+      await client.extendedClient.close().catch((error) => {
+        this.logger.warn("Failed to close blocked client", {
+          name,
+          error: loggableError(error),
+        });
+      });
     }
+    await this.recordClientUpsert(blockedByAdmin(client.targetServer));
   }
 
   // Microtask-coalesced so a batch of resolver recomputes pays for one sync.
@@ -590,6 +606,8 @@ export class UpstreamHandler
             );
           });
       }
+      // Another removal may have finished and a new client may now own this name.
+      if (this._clientsByService.get(normalizedName) !== client) return;
       // Remove from targetServers and persist
       this.targetServers = this.targetServers.filter(
         (server) => normalizeServerName(server.name) !== normalizedName,
@@ -605,7 +623,7 @@ export class UpstreamHandler
 
   async addClient(targetServer: TargetServer): Promise<void> {
     this.logger.info("Attempting to add client", { name: targetServer.name });
-    if (!this.catalogManager.isServerApproved(targetServer.name)) {
+    if (!this.catalogManager.isServerAvailable(targetServer)) {
       this.logger.warn("Attempted to add unapproved server", {
         name: targetServer.name,
       });
@@ -613,7 +631,17 @@ export class UpstreamHandler
         new NotAllowedError(`Server "${targetServer.name}" is not in catalog`),
       );
     }
-    if (this._clientsByService.has(normalizeServerName(targetServer.name))) {
+    const existing = this._clientsByService.get(
+      normalizeServerName(targetServer.name),
+    );
+    if (existing && isBlockedByAdmin(existing)) {
+      // A blocked entry gives way to an allowed server of the same name, such
+      // as a catalog item recreated with a new ID.
+      this.logger.info("Replacing blocked server with an allowed one", {
+        name: targetServer.name,
+      });
+      await this.removeClient(targetServer.name);
+    } else if (existing) {
       this.logger.warn("Client name already exists", {
         name: targetServer.name,
       });
@@ -626,15 +654,49 @@ export class UpstreamHandler
     this.targetServers.push(targetServer);
 
     // Immediately record "connecting" state so UI sees the server right away
-    await this.recordClientUpsert({ _state: "connecting", targetServer });
+    const connecting: ConnectingTargetClient = {
+      _state: "connecting",
+      targetServer,
+    };
+    await this.recordClientUpsert(connecting);
 
     const client = await this.connector.connect(targetServer);
     this.serverConfigManager.writeTargetServers(this.targetServers);
+    // The server was removed or blocked while it connected: keep that outcome
+    // instead of restoring the server.
+    if (
+      this._clientsByService.get(normalizeServerName(targetServer.name)) !==
+      connecting
+    ) {
+      if (isConnected(client)) {
+        await client.extendedClient.close().catch((error) => {
+          this.logger.warn("Failed to close discarded client", {
+            name: targetServer.name,
+            error: loggableError(error),
+          });
+        });
+      }
+      return;
+    }
     await this.recordClientUpsert(client);
     if (isConnectionFailed(client)) {
       this.enqueueReconnect(targetServer.name);
     }
     this.logger.info("Client added", { name: targetServer.name });
+  }
+
+  // Records a server from the saved setup that the catalog does not allow, so
+  // it stays visible as blocked instead of being dropped from the setup.
+  async addBlockedClient(targetServer: TargetServer): Promise<void> {
+    if (this._clientsByService.has(normalizeServerName(targetServer.name))) {
+      return Promise.reject(
+        new AlreadyExistsError(`Server "${targetServer.name}" already exists`),
+      );
+    }
+    this.targetServers.push(targetServer);
+    this.serverConfigManager.writeTargetServers(this.targetServers);
+    await this.recordClientUpsert(blockedByAdmin(targetServer));
+    this.logger.info("Blocked client added", { name: targetServer.name });
   }
 
   async reloadClients(): Promise<void> {
@@ -667,6 +729,8 @@ export class UpstreamHandler
     // Now attempt actual connections
     await Promise.all(
       this.targetServers.map(async (server) => {
+        // Already recorded as blocked above; it reconnects on a catalog change.
+        if (!this.catalogManager.isServerAvailable(server)) return;
         const client = await this.connector.connect(server);
         if (!client) return;
         await this.recordClientUpsert(client);
@@ -838,6 +902,23 @@ export class UpstreamHandler
   private async recordClientUpsert(
     upsert: TargetClientUpsert,
   ): Promise<TargetClient> {
+    // Catalog access may change while a connection or OAuth request is in
+    // flight, so whatever state arrives for a server the catalog does not
+    // allow is stored as blocked.
+    if (
+      !this.catalogManager.isServerAvailable(upsert.targetServer) &&
+      !isBlockedByAdmin(upsert)
+    ) {
+      if (isConnected(upsert)) {
+        await upsert.extendedClient.close().catch((error) => {
+          this.logger.warn("Failed to close client of blocked server", {
+            name: upsert.targetServer.name,
+            error: loggableError(error),
+          });
+        });
+      }
+      return this.recordClientUpsert(blockedByAdmin(upsert.targetServer));
+    }
     const newTargetClient = storedClient(upsert);
     const normalizedName = normalizeServerName(
       newTargetClient.targetServer.name,
@@ -856,7 +937,12 @@ export class UpstreamHandler
       );
     }
 
-    if (isConnected(newTargetClient) || isPendingAuth(newTargetClient)) {
+    // A blocked server waits for the catalog to allow it, not for a retry.
+    if (
+      isConnected(newTargetClient) ||
+      isPendingAuth(newTargetClient) ||
+      isBlockedByAdmin(newTargetClient)
+    ) {
       this.cancelReconnect(newTargetClient.targetServer.name);
       this.reconnectAttemptsByServer.delete(normalizedName);
     }
@@ -1065,14 +1151,21 @@ export class UpstreamHandler
     this.enqueueReconnect(name);
   }
 
-  private enqueueReconnect(name: string): void {
+  private enqueueReconnect(name: string, delayOverrideMs?: number): void {
     // A reconnect already in flight during shutdown must not reschedule itself.
     if (this.shuttingDown) return;
     this._watchdog.unwatch(name);
     this.cancelReconnect(name);
     const normalizedName = normalizeServerName(name);
+    const existing = this._clientsByService.get(normalizedName);
+    if (
+      existing &&
+      !this.catalogManager.isServerAvailable(existing.targetServer)
+    ) {
+      return;
+    }
     const attempts = this.reconnectAttemptsByServer.get(normalizedName) ?? 0;
-    const delay = this.reconnectDelay(attempts);
+    const delay = delayOverrideMs ?? this.reconnectDelay(attempts);
     this.logger.debug("Scheduling upstream server reconnect", {
       name,
       delay,
@@ -1139,7 +1232,11 @@ export class UpstreamHandler
     const normalizedName = normalizeServerName(name);
     const existing = this._clientsByService.get(normalizedName);
 
-    if (!existing || isConnected(existing)) {
+    if (
+      !existing ||
+      isConnected(existing) ||
+      !this.catalogManager.isServerAvailable(existing.targetServer)
+    ) {
       return false;
     }
 

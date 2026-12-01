@@ -18,7 +18,7 @@ import { FailedToConnectToTargetServer, TokenExpiredError } from "../errors.js";
 import { TargetServer } from "../model/target-servers.js";
 import { CapabilityRegistry } from "./capability-registry.js";
 import { CapabilityResolver } from "./capability-resolver.js";
-import { CatalogManagerI } from "./catalog-manager.js";
+import { CatalogChange, CatalogManagerI } from "./catalog-manager.js";
 import { ExtendedClientI } from "./client-extension.js";
 import {
   ExistingAuthVerdict,
@@ -29,6 +29,7 @@ import { InMemoryServerConfigManager } from "./server-config-manager.js";
 import { SystemStateTracker } from "./system-state.js";
 import { TargetServerConnectionFactory } from "./target-server-connection-factory.js";
 import { ToolTokenEstimator } from "./tool-token-estimator.js";
+import { isBlockedByAdmin } from "./target-client-types.js";
 import { UpstreamHandler } from "./upstream-handler.js";
 
 const SERVER_NAME = "gitlab";
@@ -100,23 +101,40 @@ function recordingLogger(): {
   return { logger: self as unknown as TelemetryLogger, warn };
 }
 
-function stubCatalog(): CatalogManagerI {
+// notify() runs the listeners the handler subscribed, like a set-catalog.
+function stubCatalog(): CatalogManagerI & { notify: () => void } {
+  const listeners = new Set<(change: CatalogChange) => void>();
+  const change: CatalogChange = {
+    addedServers: [],
+    removedServers: [SERVER_NAME],
+    displayNameChanges: [],
+    approvedToolsChanges: [],
+    approvedPromptsChanges: [],
+    staticOauthPerServersChange: [],
+    strictnessChanged: false,
+  };
   return {
+    notify: () => listeners.forEach((listener) => listener(change)),
     isStrict: () => false,
     isServerApproved: () => true,
+    isServerAvailable: () => true,
     isToolApproved: () => true,
     isPromptApproved: () => true,
     getById: () => undefined,
     getDisplayNameById: () => undefined,
     getDisplayNameByName: () => undefined,
     getCatalog: () => [],
-    subscribe: () => () => {},
-  } as unknown as CatalogManagerI;
+    subscribe: (listener: (change: CatalogChange) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as CatalogManagerI & { notify: () => void };
 }
 
 async function setup(props: {
   isOAuth: boolean;
   stateServerName?: string | null;
+  catalog?: CatalogManagerI;
 }) {
   const { logger, warn } = recordingLogger();
   const createConnection = jest.fn<() => Promise<ExtendedClientI>>();
@@ -139,9 +157,10 @@ async function setup(props: {
       props.stateServerName === undefined ? SERVER_NAME : props.stateServerName,
     completeOAuth,
     completeOAuthFlowCleanup: () => {},
+    deleteOAuthTokensForServer: async () => {},
   } as unknown as OAuthConnectionHandler;
 
-  const catalog = stubCatalog();
+  const catalog = props.catalog ?? stubCatalog();
   const registry = new CapabilityRegistry(logger);
   const resolver = new CapabilityResolver(
     registry,
@@ -216,6 +235,59 @@ describe("UpstreamHandler rate limit handling", () => {
     handlers.push(harness.handler);
     return harness;
   }
+
+  it("closes a connection that finishes after catalog removal instead of restoring it", async () => {
+    const catalog = stubCatalog();
+    const h = track(await setup({ isOAuth: false, catalog }));
+    const close = jest.fn(async () => {});
+    h.createConnection.mockImplementation(async () => {
+      catalog.isServerAvailable = () => false;
+      await h.handler.removeClient(SERVER_NAME);
+      return fakeExtendedClient({ close });
+    });
+    await h.handler.addClient(remoteServer);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(h.stateOf()).toBeUndefined();
+    expect(h.handler.servers).toEqual([]);
+  });
+
+  it("keeps a server blocked when the catalog revokes it mid-connect", async () => {
+    const catalog = stubCatalog();
+    const h = track(await setup({ isOAuth: false, catalog }));
+    const close = jest.fn(async () => {});
+    h.createConnection.mockImplementation(async () => {
+      catalog.isServerAvailable = () => false;
+      catalog.notify();
+      return fakeExtendedClient({ close });
+    });
+    await h.handler.addClient(remoteServer);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(h.stateOf()).toBe("connection-failed");
+    expect(isBlockedByAdmin(h.handler.clientsByService.get(SERVER_NAME)!)).toBe(
+      true,
+    );
+    expect(h.handler.servers.map((s) => s.name)).toEqual([SERVER_NAME]);
+    expect(jest.getTimerCount()).toBe(h.baselineTimers);
+  });
+
+  it("reconnects a blocked server once the catalog allows it again", async () => {
+    const catalog = stubCatalog();
+    const h = track(await setup({ isOAuth: false, catalog }));
+    h.createConnection.mockResolvedValue(fakeExtendedClient());
+    await h.handler.addClient(remoteServer);
+    expect(h.stateOf()).toBe("connected");
+
+    catalog.isServerAvailable = () => false;
+    catalog.notify();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(h.stateOf()).toBe("connection-failed");
+    expect(jest.getTimerCount()).toBe(h.baselineTimers);
+
+    catalog.isServerAvailable = () => true;
+    catalog.notify();
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(h.stateOf()).toBe("connected");
+  });
 
   describe("for an OAuth server", () => {
     it("returns unknown-state when there is no matching OAuth flow", async () => {

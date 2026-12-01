@@ -83,6 +83,36 @@ describe("CatalogManager", () => {
     return { items };
   }
 
+  it("distinguishes an unloaded catalog from a loaded empty catalog", () => {
+    const catalog = createCatalogManager();
+    const server = { name: "missing", catalogItemId: uuidv7() };
+    expect(catalog.isServerAvailable(server)).toBe(true);
+    catalog.setCatalog({ items: [] });
+    expect(catalog.isServerAvailable(server)).toBe(false);
+  });
+
+  it("matches linked servers by id and keeps custom servers in non-strict mode", () => {
+    const catalog = createCatalogManager(
+      createStubIdentityService(enterpriseSpaceIdentity),
+    );
+    const old = createCatalogItem("same-name");
+    const replacement = createCatalogItem("same-name");
+    catalog.setCatalog(makeCatalog(replacement));
+    expect(
+      catalog.isServerAvailable({
+        name: old.server.name,
+        catalogItemId: old.server.id,
+      }),
+    ).toBe(false);
+    expect(
+      catalog.isServerAvailable({
+        name: replacement.server.name,
+        catalogItemId: replacement.server.id,
+      }),
+    ).toBe(true);
+    expect(catalog.isServerAvailable({ name: "custom" })).toBe(true);
+  });
+
   const BASE_CATALOG_OAUTH_CONFIG: ClientCredentialsOauthProvider = {
     authMethod: "client_credentials",
     credentials: {

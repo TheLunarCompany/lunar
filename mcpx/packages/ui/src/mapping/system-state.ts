@@ -26,6 +26,9 @@ function getTargetServerStatus(server: TargetServer): McpServerStatus {
 }
 
 function getTargetServerConnectionError(server: TargetServer): string | null {
+  if (isTargetServerBlockedByAdmin(server)) {
+    return "Blocked by admin";
+  }
   if (server.state.type !== "connection-failed") {
     return null;
   }
@@ -35,9 +38,17 @@ function getTargetServerConnectionError(server: TargetServer): string | null {
     : server.state.error?.message || "Connection failed";
 }
 
+export function isTargetServerBlockedByAdmin(server: TargetServer): boolean {
+  return (
+    server.state.type === "connection-failed" &&
+    server.state.reason === "blocked-by-admin"
+  );
+}
+
 export function mapTargetServerToMcpServer(server: TargetServer): McpServer {
   return {
     args: server._type === "stdio" ? (server.args ?? []) : [],
+    blockedByAdmin: isTargetServerBlockedByAdmin(server),
     catalogItemId: server.catalogItemId,
     command: server._type === "stdio" ? server.command : "",
     connectionError: getTargetServerConnectionError(server),

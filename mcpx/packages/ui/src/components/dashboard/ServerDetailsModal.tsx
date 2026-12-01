@@ -53,6 +53,7 @@ import { findMcpServerByName } from "@/mapping/system-state";
 import { ServerMetricCards } from "./ServerMetricCards";
 import {
   AuthenticationRequiredCard,
+  BlockedByAdminCard,
   ConnectionErrorCard,
   PendingInputCard,
 } from "./ServerStateCards";
@@ -464,7 +465,10 @@ export const ServerDetailsModal = ({
         >
           <>
             <SheetHeader className="px-6 py-4 flex flex-row justify-between items-center border-b gap-2 shrink-0">
-              <ServerStatusBadge status={effectiveStatus} />
+              <ServerStatusBadge
+                status={effectiveStatus}
+                blockedByAdmin={currentServer.blockedByAdmin}
+              />
               <div className="m-0! flex items-center gap-1">
                 {liveStatus !== "connecting" && canEditCustom && (
                   <Button
@@ -569,8 +573,13 @@ export const ServerDetailsModal = ({
                 ) : liveStatus === "connection_failed" &&
                   currentServer.connectionError ? (
                   <>
-                    <ConnectionErrorCard />
-                    {currentServer.env &&
+                    {currentServer.blockedByAdmin ? (
+                      <BlockedByAdminCard />
+                    ) : (
+                      <ConnectionErrorCard />
+                    )}
+                    {!currentServer.blockedByAdmin &&
+                      currentServer.env &&
                       currentServer.type === "stdio" &&
                       Object.keys(currentServer.env).length > 0 && (
                         <EnvVarsEditor
@@ -581,7 +590,8 @@ export const ServerDetailsModal = ({
                           isSaving={isEditPending}
                         />
                       )}
-                    {currentServer.headers &&
+                    {!currentServer.blockedByAdmin &&
+                      currentServer.headers &&
                       currentServer.type !== "stdio" &&
                       Object.keys(currentServer.headers).length > 0 && (
                         <HeadersEditor

@@ -28,7 +28,14 @@ export type TargetServerState =
   | { type: "connected" }
   | { type: "pending-auth" }
   | { type: "pending-input"; missingEnvVars: MissingEnvVar[] }
-  | { type: "connection-failed"; error?: Error };
+  | {
+      type: "connection-failed";
+      error?: Error;
+      // Set when the server stays in the setup but the catalog does not allow
+      // it: its catalog item left the owner's catalog, or strict mode no
+      // longer approves its name.
+      reason?: "blocked-by-admin";
+    };
 
 export type EnvValue =
   | string

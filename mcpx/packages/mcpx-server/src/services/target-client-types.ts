@@ -1,6 +1,6 @@
 import { RemoteTargetServer, TargetServer } from "../model/target-servers.js";
 import { ExtendedClientI } from "./client-extension.js";
-import { MissingEnvVar } from "../errors.js";
+import { MissingEnvVar, ServerBlockedByAdminError } from "../errors.js";
 
 // Upstream capabilities (tools, prompts, promptMessages) live in
 // CapabilityRegistry; not duplicated here.
@@ -61,4 +61,25 @@ export function isPendingAuth(
   client: TargetClient,
 ): client is PendingAuthTargetClient {
   return client._state === "pending-auth";
+}
+
+// A blocked server keeps its place in the setup as a failed client, so it can
+// reconnect once the catalog allows it again.
+export function blockedByAdmin(
+  targetServer: TargetServer,
+): ConnectionFailedTargetClient {
+  return {
+    _state: "connection-failed",
+    targetServer,
+    error: new ServerBlockedByAdminError(targetServer.name),
+  };
+}
+
+export function isBlockedByAdmin(
+  client: TargetClient,
+): client is ConnectionFailedTargetClient {
+  return (
+    isConnectionFailed(client) &&
+    client.error instanceof ServerBlockedByAdminError
+  );
 }

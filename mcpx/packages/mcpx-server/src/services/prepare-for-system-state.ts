@@ -6,7 +6,7 @@ import {
 import { TargetServer } from "../model/target-servers.js";
 import { extractToolParameters } from "./client-extension.js";
 import { TargetServerNewWithoutUsage } from "./system-state.js";
-import { TargetClient } from "./target-client-types.js";
+import { TargetClient, isBlockedByAdmin } from "./target-client-types.js";
 
 // Single site that pairs approved+enriched `tools` with raw `originalTools`
 // so the two can't get inverted.
@@ -116,6 +116,9 @@ export function prepareForSystemState(
         {
           type: "connection-failed",
           error: prepareError(targetClient.error),
+          ...(isBlockedByAdmin(targetClient) && {
+            reason: "blocked-by-admin" as const,
+          }),
         },
         undefined,
         displayName,

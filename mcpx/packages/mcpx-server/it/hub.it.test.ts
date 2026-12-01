@@ -90,6 +90,9 @@ class StubCatalogManager implements CatalogManagerI {
   isServerApproved() {
     return true;
   }
+  isServerAvailable() {
+    return true;
+  }
   isToolApproved() {
     return true;
   }

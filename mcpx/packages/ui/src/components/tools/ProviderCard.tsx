@@ -9,6 +9,7 @@ import { Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolAnnotations } from "@/types";
 import { ServerStatusBadge } from "@/components/dashboard/ServerStatusBadge";
 import { getMcpServerStatusFromTargetServer } from "@/components/dashboard/helpers";
+import { isTargetServerBlockedByAdmin } from "@/mapping/system-state";
 
 export type ToolSelectionItem = {
   isCustom: boolean;
@@ -159,7 +160,10 @@ export function ProviderCard({
 
           <div className="flex items-center gap-4">
             {/* Status Badge */}
-            <ServerStatusBadge status={status} />
+            <ServerStatusBadge
+              status={status}
+              blockedByAdmin={isTargetServerBlockedByAdmin(provider)}
+            />
 
             {/* Select All/Deselect All Button - only show when creating/editing tool group and provider is connected and not inactive */}
             {isEditMode &&

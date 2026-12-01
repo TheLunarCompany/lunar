@@ -22,6 +22,7 @@ import {
 } from "@/components/capabilities/CustomCapabilityToolDialog";
 import { ServerStatusBadge } from "@/components/dashboard/ServerStatusBadge";
 import { getMcpServerStatusFromTargetServer } from "@/components/dashboard/helpers";
+import { isTargetServerBlockedByAdmin } from "@/mapping/system-state";
 import { useDomainIcon } from "@/hooks/useDomainIcon";
 import { useServerInactive } from "@/hooks/useServerInactive";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -597,7 +598,10 @@ function McpServerRow({
         </div>
 
         <div className="flex shrink-0 items-center gap-4">
-          <ServerStatusBadge status={status} />
+          <ServerStatusBadge
+            status={status}
+            blockedByAdmin={isTargetServerBlockedByAdmin(server)}
+          />
           <Metric icon={HammerIcon} label="Tools" value={server.tools.length} />
           <Metric
             icon={PromptIcon}

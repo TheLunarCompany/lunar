@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Copyable } from "@/components/ui/copyable";
-import { ListChecks, Lock, TriangleAlert } from "lucide-react";
+import { Ban, ListChecks, Lock, TriangleAlert } from "lucide-react";
 import AuthenticationRequiredIcon from "./icons/authentication-required.svg?react";
 
 type PendingInputCardProps = {
@@ -29,6 +29,24 @@ export function PendingInputCard({ testId }: PendingInputCardProps) {
         <CardTitle className="font-sans text-sm font-semibold leading-5 text-mcpx-text">
           Pending User Input
         </CardTitle>
+      </CardHeader>
+    </Card>
+  );
+}
+
+export function BlockedByAdminCard() {
+  return (
+    <Card className="mb-4 gap-4 rounded-lg border border-mcpx-warning-strong bg-mcpx-warning-bg px-4 py-6 shadow-none ring-0">
+      <CardHeader className="items-center justify-items-center gap-4 p-0 text-center">
+        <Ban className="size-8 shrink-0 text-mcpx-warning-strong" aria-hidden />
+        <CardTitle className="font-sans text-sm font-semibold leading-5 text-mcpx-text">
+          Blocked by admin
+        </CardTitle>
+        <CardDescription className="text-center text-sm font-normal leading-5 text-mcpx-text">
+          This server is no longer available as a part of your servers catalog.
+          <br />
+          Contact your admin to request it.
+        </CardDescription>
       </CardHeader>
     </Card>
   );

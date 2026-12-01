@@ -95,6 +95,7 @@ export interface CatalogManagerI {
     id: string,
   ): ClientCredentialsOauthProvider | undefined;
   isServerApproved(serviceName: string): boolean;
+  isServerAvailable(server: { name: string; catalogItemId?: string }): boolean;
   isToolApproved(props: { serverName: string; toolName: string }): boolean;
   isPromptApproved(props: { serverName: string; promptName: string }): boolean;
   isHostInCatalog(host: string): boolean;
@@ -113,6 +114,7 @@ export class CatalogManager implements CatalogManagerI {
   private listeners = new Set<(change: CatalogChange) => void>();
   private identityService: IdentityServiceI;
   private adminStrictnessOverride = false;
+  private catalogLoaded: boolean;
   public readonly isStrictnessRequired;
 
   constructor(
@@ -129,6 +131,7 @@ export class CatalogManager implements CatalogManagerI {
     this.catalogByName = isEnterprise
       ? new Map<string, CatalogItemWire>()
       : DEFAULT_CATALOG_BY_NAME;
+    this.catalogLoaded = !isEnterprise;
     this.isStrictnessRequired = isStrictnessRequired;
     this.adminStrictnessOverride = !isStrictnessRequired; // admin strictness default match the system strictness
   }
@@ -266,6 +269,7 @@ export class CatalogManager implements CatalogManagerI {
     this.catalogByName = new Map(
       normalizedPayload.items.map((item) => [item.server.name, item]),
     );
+    this.catalogLoaded = true;
     this.hostsInCatalog = new Set<string>();
     normalizedPayload.items.forEach((item) => {
       if (!(item.server.config.type === "stdio")) {
@@ -289,6 +293,16 @@ export class CatalogManager implements CatalogManagerI {
       return true;
     }
     return this.catalogByName.has(normalizeServerName(serviceName));
+  }
+
+  isServerAvailable(server: { name: string; catalogItemId?: string }): boolean {
+    // An enterprise instance starts empty until the Hub sends its first catalog.
+    if (!this.catalogLoaded) return true;
+    return (
+      this.isServerApproved(server.name) &&
+      (!server.catalogItemId ||
+        this.getById(server.catalogItemId) !== undefined)
+    );
   }
 
   isToolApproved(props: { serverName: string; toolName: string }): boolean {

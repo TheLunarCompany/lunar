@@ -59,8 +59,12 @@ const McpServerNodeRenderer = ({
   const { status } = data;
   const domainIconUrl = useDomainIcon(data.name);
 
+  const isBlockedByAdmin =
+    status === SERVER_STATUS.connection_failed && !!data.blockedByAdmin;
   const isShowErrorFrame =
-    data.tools?.length === 0 && status === SERVER_STATUS.connection_failed;
+    data.tools?.length === 0 &&
+    status === SERVER_STATUS.connection_failed &&
+    !isBlockedByAdmin;
   const isPendingInput = status === SERVER_STATUS.pending_input;
   const isPendingAuth = status === SERVER_STATUS.pending_auth;
   const isInactive = status === SERVER_STATUS.connected_inactive;
@@ -69,6 +73,7 @@ const McpServerNodeRenderer = ({
     !isPendingAuth &&
     !isPendingInput &&
     !isShowErrorFrame &&
+    !isBlockedByAdmin &&
     !isInactive &&
     status !== SERVER_STATUS.connecting;
 
@@ -149,6 +154,9 @@ const McpServerNodeRenderer = ({
                 )}
                 {isShowErrorFrame && (
                   <NodeBadge variant="error">Connection error</NodeBadge>
+                )}
+                {isBlockedByAdmin && (
+                  <NodeBadge variant="warning">Blocked by admin</NodeBadge>
                 )}
                 {isInactive && (
                   <NodeBadge variant="disabled">Disabled</NodeBadge>

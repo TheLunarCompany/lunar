@@ -17,6 +17,7 @@ import z from "zod/v4";
 import { ConfigService } from "../config.js";
 import { Config } from "../model/config/config.js";
 import { TargetServer } from "../model/target-servers.js";
+import { type CatalogManagerI } from "./catalog-manager.js";
 import { UpstreamHandler } from "./upstream-handler.js";
 import {
   ConsumerConfig,
@@ -163,6 +164,7 @@ export class SetupManager implements SetupManagerI {
   constructor(
     private upstreamHandler: UpstreamHandler,
     private configService: ConfigService,
+    private catalogManager: Pick<CatalogManagerI, "isServerAvailable">,
     logger: Logger,
   ) {
     this.logger = logger.child({ component: "SetupManager" });
@@ -427,7 +429,7 @@ export class SetupManager implements SetupManagerI {
     );
 
     const results = await Promise.allSettled(
-      toAdd.map((server) => this.upstreamHandler.addClient(server)),
+      toAdd.map((server) => this.addServer(server)),
     );
 
     const failures = results
@@ -456,6 +458,15 @@ export class SetupManager implements SetupManagerI {
     }
 
     this.logger.info("Target servers applied successfully");
+  }
+
+  // A server the catalog does not allow stays in the setup as blocked, so the
+  // Hub keeps it and it reconnects once the catalog allows it again.
+  private addServer(server: TargetServer): Promise<void> {
+    if (this.catalogManager.isServerAvailable(server)) {
+      return this.upstreamHandler.addClient(server);
+    }
+    return this.upstreamHandler.addBlockedClient(server);
   }
 
   private async applyConfig(incomingConfig: SetupConfigPayload): Promise<void> {

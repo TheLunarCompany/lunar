@@ -216,11 +216,17 @@ export class ControlPlaneService {
       // TODO: replace with safe-swap technique:
       // Add new client with temp name, if successful, remove old client and rename new one
       // as non-failable operation
+      // use the existingTargetServer catalogItemId if it's in the existing target server
+      const updatedTargetServer = { ...existingTargetServer, ...payload };
       await this.upstreamHandler.removeClient(payload.name);
-      await this.upstreamHandler.addClient({
-        ...existingTargetServer,
-        ...payload,
-      }); // use the existingTargetServer catalogItemId if it's in the existing target server
+      await this.upstreamHandler
+        .addClient(updatedTargetServer)
+        .catch((e: unknown) => {
+          // Editing a server the catalog blocks keeps it in the setup, still
+          // blocked, rather than dropping it.
+          if (!(e instanceof NotAllowedError)) throw e;
+          return this.upstreamHandler.addBlockedClient(updatedTargetServer);
+        });
       this.logger.info(`Target server ${payload.name} updated successfully`);
       this.logger.telemetry.info("target server updated", {
         mcpServers: {

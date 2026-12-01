@@ -229,7 +229,12 @@ export class Services {
     );
     this._upstreamHandler = upstreamHandler;
 
-    this._setupManager = new SetupManager(upstreamHandler, config, logger);
+    this._setupManager = new SetupManager(
+      upstreamHandler,
+      config,
+      this._catalogManager,
+      logger,
+    );
 
     function extractUsageStats(): WebappBoundPayloadOf<"usage-stats"> {
       const systemState = systemStateTracker.export();

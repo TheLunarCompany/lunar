@@ -16,6 +16,14 @@ export class NotAllowedError extends Error {
     this.name = "NotAllowedError";
   }
 }
+// The server stays in the setup but may not connect: its catalog item left the
+// owner's catalog, or strict mode no longer approves its name.
+export class ServerBlockedByAdminError extends Error {
+  constructor(serverName: string) {
+    super(`Server "${serverName}" is not available in the catalog`);
+    this.name = "ServerBlockedByAdminError";
+  }
+}
 // Shared by the config-validation gate and the spawn-time backstop so the UI
 // and logs report the same reason.
 export const STDIO_SERVERS_DISABLED_MESSAGE =
