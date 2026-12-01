@@ -77,6 +77,8 @@ export class MockHubServer {
   private skills: Map<string, SkillWithDraft> = new Map();
   private downstreamSessions: Map<string, PersistedDownstreamSessionDataWire> =
     new Map();
+  private downstreamSessionStoreCounts: Map<string, number> = new Map();
+  private downstreamSessionLoadHolds: (() => Promise<void>)[] = [];
   // OAuth tokens, verifiers and client info, keyed by "<serverName>:<tokenType>".
   private oauthTokens: Map<string, unknown> = new Map();
   private tokenLoadHolds: (() => Promise<void>)[] = [];
@@ -142,6 +144,18 @@ export class MockHubServer {
     const { hold, wait } = createRequestHold();
     this.tokenLoadHolds.push(wait);
     return hold;
+  }
+
+  /** Hold the next downstream session load; on release it answers with the session stored then. */
+  holdNextDownstreamSessionLoad(): RequestHold {
+    const { hold, wait } = createRequestHold();
+    this.downstreamSessionLoadHolds.push(wait);
+    return hold;
+  }
+
+  /** How many times MCPX stored this downstream session. */
+  getDownstreamSessionStoreCount(sessionId: string): number {
+    return this.downstreamSessionStoreCounts.get(sessionId) ?? 0;
   }
 
   /** Emit catalog to all connected clients. Useful after subscribing to ensure catalog is received. */
@@ -888,6 +902,10 @@ export class MockHubServer {
         ) => {
           const { sessionId, data } = envelope.payload;
           this.downstreamSessions.set(sessionId, data);
+          this.downstreamSessionStoreCounts.set(
+            sessionId,
+            this.getDownstreamSessionStoreCount(sessionId) + 1,
+          );
           this.logger.info("Stored downstream session", { sessionId });
           ack({ success: true });
         },
@@ -895,11 +913,12 @@ export class MockHubServer {
 
       socket.on(
         WEBAPP_BOUND_EVENTS.LOAD_DOWNSTREAM_SESSION,
-        (
+        async (
           envelope: { payload: { sessionId: string } },
           ack: (res: unknown) => void,
         ) => {
           const { sessionId } = envelope.payload;
+          await this.downstreamSessionLoadHolds.shift()?.();
           const data = this.downstreamSessions.get(sessionId);
           this.logger.info("Loaded downstream session", {
             sessionId,

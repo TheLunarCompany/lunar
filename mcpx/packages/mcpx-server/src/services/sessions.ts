@@ -3,6 +3,7 @@ import { Clock } from "@aigw/core/time";
 import { ConnectedClientAdapter } from "@mcpx/shared-model";
 import { Logger } from "winston";
 import {
+  AddSessionResult,
   CloseSessionReason,
   McpxSession,
   SessionLivenessInfo,
@@ -24,6 +25,7 @@ import { env } from "../env.js";
 import { BehaviorServiceI, BehaviorSetting } from "./behavior-service.js";
 
 export { CloseSessionReason, TouchSource };
+export type { AddSessionResult };
 
 const CAPABILITY_LIST_CHANGED_DEBOUNCE_MS = 200;
 
@@ -50,6 +52,9 @@ export class SessionsManager {
   private sessionStore: DownstreamSessionStore;
   private clock: Clock;
   private recoveryLoaded = false;
+  // One-way: switched off when the process starts shutting down, never back
+  // on. Separate from shutdown(), which /admin/reload also calls.
+  private accepting = true;
   private _listChangedDebounces: Partial<
     Record<CapabilityKind, ReturnType<typeof setTimeout>>
   > = {};
@@ -163,11 +168,26 @@ export class SessionsManager {
     });
   }
 
-  async addSession(sessionId: string, session: McpxSession): Promise<void> {
+  stopAcceptingSessions(): void {
+    this.accepting = false;
+  }
+
+  isAcceptingSessions(): boolean {
+    return this.accepting;
+  }
+
+  async addSession(
+    sessionId: string,
+    session: McpxSession,
+  ): Promise<AddSessionResult> {
+    if (!this.accepting) {
+      this.logger.debug("Refusing session: shutting down", { sessionId });
+      return "refused-shutting-down";
+    }
     this._sessions[sessionId] = session;
     this.liveness.onSessionAdded(sessionId);
     if (session.metadata.isProbe) {
-      return;
+      return "added";
     }
     void this.sessionStore
       .store(sessionId, { metadata: session.metadata })
@@ -194,6 +214,7 @@ export class SessionsManager {
         },
       },
     });
+    return "added";
   }
 
   updateSessionMetadata(

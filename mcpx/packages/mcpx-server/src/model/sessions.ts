@@ -18,6 +18,10 @@ export enum CloseSessionReason {
   PingTimeout = "ping_timeout",
 }
 
+// "refused-shutting-down": the pod is shutting down, so the caller must close
+// what it built for the session and answer 503.
+export type AddSessionResult = "added" | "refused-shutting-down";
+
 export enum TouchSource {
   Ping = "ping",
   TransportPostMcp = "transport_post_mcp",

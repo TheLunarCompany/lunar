@@ -528,6 +528,9 @@ export class Services {
   async shutdown(): Promise<void> {
     this.logger.info("Shutting down services...");
 
+    // First, before upstreams go away: a late request must not restore or
+    // create a downstream session on a process that is exiting.
+    this._sessions.stopAcceptingSessions();
     this._systemStateTracker.stopRetentionSweep();
     this._skills.projector.shutdown();
     this._capabilityResolver.shutdown();

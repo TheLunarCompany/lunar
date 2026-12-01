@@ -1126,6 +1126,62 @@ describe("SessionsManager", () => {
     expect(liveTimerCount()).toBe(timersAfterShutdown);
   });
 
+  it("refuses a session added after stopAcceptingSessions", async () => {
+    const storedIds: string[] = [];
+    sessionsManager = new SessionsManager(
+      baseConfig,
+      stubBehaviorService(),
+      systemState,
+      noOpLogger,
+      clock,
+      {
+        ...noopSessionStore,
+        store: async (sessionId) => {
+          storedIds.push(sessionId);
+        },
+      },
+    );
+    await sessionsManager.initialize();
+    const timersBefore = liveTimerCount();
+    sessionsManager.stopAcceptingSessions();
+
+    const result = await sessionsManager.addSession(
+      "late",
+      createMockSession({ transportType: "streamableHttp" }),
+    );
+
+    expect(result).toBe("refused-shutting-down");
+    expect(sessionsManager.isAcceptingSessions()).toBe(false);
+    expect(sessionsManager.getSession("late")).toBeUndefined();
+    expect(storedIds).toEqual([]);
+    expect(
+      systemState.export().connectedClients.some((c) => c.sessionId === "late"),
+    ).toBe(false);
+    expect(liveTimerCount()).toBe(timersBefore);
+  });
+
+  it("keeps accepting sessions after shutdown() alone (the /reload path)", async () => {
+    sessionsManager = new SessionsManager(
+      baseConfig,
+      stubBehaviorService(),
+      systemState,
+      noOpLogger,
+      clock,
+      noopSessionStore,
+    );
+    await sessionsManager.initialize();
+    await sessionsManager.shutdown();
+
+    const result = await sessionsManager.addSession(
+      "after-reload",
+      createMockSession(),
+    );
+
+    expect(result).toBe("added");
+    expect(sessionsManager.isAcceptingSessions()).toBe(true);
+    expect(sessionsManager.getSession("after-reload")).toBeDefined();
+  });
+
   it("cancels a pending grace timer on shutdown", async () => {
     jest.useFakeTimers();
     try {

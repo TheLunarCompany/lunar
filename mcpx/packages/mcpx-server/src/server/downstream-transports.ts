@@ -28,6 +28,12 @@ interface SseTransportParams {
   res: express.Response;
 }
 
+type RestoreOutcome = "restored" | "not-found" | "shutting-down";
+
+type RestoredTransport =
+  | { _type: "restored"; transport: StreamableHTTPServerTransport }
+  | { _type: "refused-shutting-down" };
+
 interface BindTransportLifecycleParams {
   transport: DownstreamTransport;
   transportType: DownstreamTransportType;
@@ -163,13 +169,19 @@ function registerTransportRoutes(
     await handling;
   }
 
-  async function tryRestoreStreamableSession(
-    sessionId: string,
-    req: express.Request,
-    res: express.Response,
-    incomingMetadata?: McpxSession["metadata"],
-    body?: unknown,
-  ): Promise<boolean> {
+  async function tryRestoreStreamableSession({
+    sessionId,
+    req,
+    res,
+    incomingMetadata,
+    body,
+  }: {
+    sessionId: string;
+    req: express.Request;
+    res: express.Response;
+    incomingMetadata?: McpxSession["metadata"];
+    body?: unknown;
+  }): Promise<RestoreOutcome> {
     const persisted = await services.sessions
       .loadPersistedDownstreamSession(sessionId)
       .catch((error) => {
@@ -180,7 +192,7 @@ function registerTransportRoutes(
         return undefined;
       });
     if (!persisted) {
-      return false;
+      return "not-found";
     }
     const resolvedMetadata = incomingMetadata
       ? mergeMetadata({
@@ -194,22 +206,26 @@ function registerTransportRoutes(
       metadata: resolvedMetadata,
     });
     try {
-      const transport = await transportFactory.getStreamableTransportRestored({
+      const restored = await transportFactory.getStreamableTransportRestored({
         metadata: resolvedMetadata,
         sessionIdHint: sessionId,
       });
+      if (restored._type === "refused-shutting-down") {
+        return "shutting-down";
+      }
+      const { transport } = restored;
       if (req.method === "GET") {
         await handleStreamableGet({ sessionId, transport, req, res });
       } else {
         await transport.handleRequest(req, res, body);
       }
-      return true;
+      return "restored";
     } catch (error) {
       routeLogger.error("Transparent session restoration failed", {
         sessionId,
         error: loggableError(error),
       });
-      return false;
+      return "not-found";
     }
   }
 
@@ -221,6 +237,10 @@ function registerTransportRoutes(
     if (!sessionId) {
       if (transportType === "sse") {
         respondMissingSessionId(res);
+        return;
+      }
+      if (!services.sessions.isAcceptingSessions()) {
+        respondShuttingDown(res);
         return;
       }
       const transport = await transportFactory.getStreamableTransport({
@@ -237,9 +257,21 @@ function registerTransportRoutes(
       // Non-initialize requests return 404, prompting the client to reinitialize
       // with the same session ID per the MCP spec. That reinitialize hits this
       // branch and recreates (or restores from Hub) the session seamlessly.
+      if (
+        transportType === "streamableHttp" &&
+        !services.sessions.isAcceptingSessions()
+      ) {
+        respondShuttingDown(res);
+        return;
+      }
       if (transportType === "streamableHttp" && isInitializeRequest(req.body)) {
         const persisted =
           await services.sessions.loadPersistedDownstreamSession(sessionId);
+        // Shutdown may have started during the hub load; refusing later would reach the client as 404.
+        if (!services.sessions.isAcceptingSessions()) {
+          respondShuttingDown(res);
+          return;
+        }
         const resolvedMetadata = persisted
           ? mergeMetadata({ current: persisted.metadata, incoming: metadata })
           : metadata;
@@ -260,15 +292,18 @@ function registerTransportRoutes(
       }
 
       if (transportType === "streamableHttp") {
-        if (
-          await tryRestoreStreamableSession(
-            sessionId,
-            req,
-            res,
-            metadata,
-            req.body,
-          )
-        ) {
+        const outcome = await tryRestoreStreamableSession({
+          sessionId,
+          req,
+          res,
+          incomingMetadata: metadata,
+          body: req.body,
+        });
+        if (outcome === "restored") {
+          return;
+        }
+        if (outcome === "shutting-down") {
+          respondShuttingDown(res);
           return;
         }
         routeLogger.info(
@@ -319,6 +354,10 @@ function registerTransportRoutes(
         res.status(400).send("Session ID must not be provided for SSE connect");
         return;
       }
+      if (!services.sessions.isAcceptingSessions()) {
+        respondShuttingDown(res);
+        return;
+      }
       const metadata = extractMetadata(req.headers, req.body);
       // SSE GET only establishes the long-lived transport/session; MCP messages are sent later via POST.
       await transportFactory.getSseTransport({
@@ -334,10 +373,20 @@ function registerTransportRoutes(
     const session = services.sessions.getSession(sessionId);
 
     if (!session) {
-      if (
-        transportType === "streamableHttp" &&
-        (await tryRestoreStreamableSession(sessionId, req, res))
-      ) {
+      if (!services.sessions.isAcceptingSessions()) {
+        respondShuttingDown(res);
+        return;
+      }
+      const outcome = await tryRestoreStreamableSession({
+        sessionId,
+        req,
+        res,
+      });
+      if (outcome === "restored") {
+        return;
+      }
+      if (outcome === "shutting-down") {
+        respondShuttingDown(res);
         return;
       }
       respondSessionNotFound(res);
@@ -533,6 +582,19 @@ function respondSessionNotFound(res: express.Response): void {
   res.status(404).json(createMcpErrorMessage("Session not found", -32001));
 }
 
+// The pod is going away: the client's retry reaches the next pod, which
+// restores the session from the hub record shutdown keeps.
+function respondShuttingDown(res: express.Response): void {
+  res
+    .status(503)
+    .set("Retry-After", "5")
+    .json(
+      createMcpErrorMessage(
+        "Service temporarily unavailable: this instance is shutting down. Please retry in a few seconds.",
+      ),
+    );
+}
+
 function respondMissingSessionForStreamableGet(res: express.Response): void {
   // The standalone GET SSE stream is optional for Streamable HTTP clients.
   // Returning 405 here avoids surfacing a hard transport error and lets clients continue via POST.
@@ -572,15 +634,32 @@ class DownstreamTransportFactory {
     const streamableTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: (): string => streamableSessionId,
       onsessioninitialized: (initializedSessionId): void => {
-        void this.services.sessions.addSession(initializedSessionId, {
-          transport: {
-            type: "streamableHttp",
-            transport: streamableTransport,
-          },
-          consumerConfig: undefined,
-          metadata,
-          server,
-        });
+        // Defense in depth: the routes refuse first. A refusal here reaches the client as 404, not 503.
+        void this.services.sessions
+          .addSession(initializedSessionId, {
+            transport: {
+              type: "streamableHttp",
+              transport: streamableTransport,
+            },
+            consumerConfig: undefined,
+            metadata,
+            server,
+          })
+          .then(async (result) => {
+            if (result === "refused-shutting-down") {
+              await this.closeRefused({
+                sessionId: initializedSessionId,
+                server,
+                transport: streamableTransport,
+              });
+            }
+          })
+          .catch((error) => {
+            this.logger.warn("Failed to register streamable session", {
+              sessionId: initializedSessionId,
+              error: loggableError(error),
+            });
+          });
       },
       eventStore,
     });
@@ -595,10 +674,11 @@ class DownstreamTransportFactory {
     return streamableTransport;
   }
 
+  // On "refused-shutting-down", what was built for the session is already closed.
   async getStreamableTransportRestored({
     metadata,
     sessionIdHint,
-  }: Required<StreamableTransportParams>): Promise<StreamableHTTPServerTransport> {
+  }: Required<StreamableTransportParams>): Promise<RestoredTransport> {
     if (this.transportType !== "streamableHttp") {
       throw new Error(
         `Expected streamable HTTP transport for ${this.endpointPath}`,
@@ -621,7 +701,7 @@ class DownstreamTransportFactory {
 
     await server.connect(streamableTransport);
 
-    await this.services.sessions.addSession(sessionIdHint, {
+    const result = await this.services.sessions.addSession(sessionIdHint, {
       transport: {
         type: "streamableHttp",
         transport: streamableTransport,
@@ -630,6 +710,14 @@ class DownstreamTransportFactory {
       metadata,
       server,
     });
+    if (result === "refused-shutting-down") {
+      await this.closeRefused({
+        sessionId: sessionIdHint,
+        server,
+        transport: streamableTransport,
+      });
+      return { _type: "refused-shutting-down" };
+    }
 
     this.bindTransportLifecycle({
       transport: streamableTransport,
@@ -637,7 +725,7 @@ class DownstreamTransportFactory {
       metadata,
       transportSessionId: sessionIdHint,
     });
-    return streamableTransport;
+    return { _type: "restored", transport: streamableTransport };
   }
 
   async getSseTransport({
@@ -654,12 +742,29 @@ class DownstreamTransportFactory {
     );
     const sseTransport = new SSEServerTransport(this.endpointPath, res);
     await server.connect(sseTransport);
-    void this.services.sessions.addSession(sseTransport.sessionId, {
-      transport: { type: "sse", transport: sseTransport },
-      consumerConfig: undefined,
-      metadata,
-      server,
-    });
+    // Defense in depth: the route refuses first. A refusal here closes an already-open stream, not a 503.
+    void this.services.sessions
+      .addSession(sseTransport.sessionId, {
+        transport: { type: "sse", transport: sseTransport },
+        consumerConfig: undefined,
+        metadata,
+        server,
+      })
+      .then(async (result) => {
+        if (result === "refused-shutting-down") {
+          await this.closeRefused({
+            sessionId: sseTransport.sessionId,
+            server,
+            transport: sseTransport,
+          });
+        }
+      })
+      .catch((error) => {
+        this.logger.warn("Failed to register SSE session", {
+          sessionId: sseTransport.sessionId,
+          error: loggableError(error),
+        });
+      });
     this.bindTransportLifecycle({
       transport: sseTransport,
       transportType: "sse",
@@ -667,6 +772,31 @@ class DownstreamTransportFactory {
       transportSessionId: sseTransport.sessionId,
     });
     return sseTransport;
+  }
+
+  // A refused session was never registered, so nothing else will close what
+  // was built for it.
+  private async closeRefused({
+    sessionId,
+    server,
+    transport,
+  }: {
+    sessionId: string;
+    server: McpxSession["server"];
+    transport: DownstreamTransport;
+  }): Promise<void> {
+    await server.close().catch((error) => {
+      this.logger.debug("Failed to close refused session server", {
+        sessionId,
+        error: loggableError(error),
+      });
+    });
+    await transport.close().catch((error) => {
+      this.logger.debug("Failed to close refused session transport", {
+        sessionId,
+        error: loggableError(error),
+      });
+    });
   }
 
   // Replay buffer so a reopened stream recovers messages missed while
