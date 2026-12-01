@@ -212,6 +212,8 @@ export type PingOutcome = Error | null | "no-signal";
 export class ExtendedClient {
   private cachedListToolsResponse?: ListToolsResponse;
   private cachedExtendedTools?: Record<string, ExtendedTool>;
+  // Bumped on invalidation so a listTools() already in flight can't cache a stale list.
+  private cacheGeneration = 0;
   private pingSupported = true;
 
   constructor(
@@ -236,28 +238,19 @@ export class ExtendedClient {
   }
 
   async listTools(): Promise<ExtendedListToolsResponse> {
-    const originalResponse = await this.originalClient.listTools();
-    const enrichedTools = originalResponse.tools.flatMap((tool) =>
-      this.extendTool(tool),
-    );
-
-    this.cachedListToolsResponse = originalResponse;
-    this.cachedExtendedTools = indexBy(
-      enrichedTools,
-      (tool) => tool.extendedName,
-    );
-
-    return this.extendedListToolsResponse();
+    return this.extendedListToolsResponse(await this.fetchTools());
   }
 
   async callTool(
     params: Parameters<Client["callTool"]>[0],
   ): ReturnType<Client["callTool"]> {
-    if (!this.cachedListToolsResponse || !this.cachedExtendedTools) {
-      await this.listTools();
-    }
+    // Use this fetch's own result: an invalidation mid-fetch skips the cache write.
+    const extendedTools =
+      this.cachedListToolsResponse && this.cachedExtendedTools
+        ? this.cachedExtendedTools
+        : (await this.fetchTools()).extendedTools;
 
-    const extendedTool = this.cachedExtendedTools?.[params.name];
+    const extendedTool = extendedTools[params.name];
 
     if (!extendedTool) {
       return await this.originalClient.callTool(params);
@@ -298,21 +291,44 @@ export class ExtendedClient {
   }
 
   invalidateCache(): void {
+    this.cacheGeneration++;
     this.cachedExtendedTools = undefined;
     this.cachedListToolsResponse = undefined;
   }
 
-  private extendedListToolsResponse(): ExtendedListToolsResponse {
-    const extendedTools = Object.values(this.cachedExtendedTools || {});
+  private async fetchTools(): Promise<{
+    listToolsResponse: ListToolsResponse;
+    extendedTools: Record<string, ExtendedTool>;
+  }> {
+    const generation = this.cacheGeneration;
+    const listToolsResponse = await this.originalClient.listTools();
+    const enrichedTools = listToolsResponse.tools.flatMap((tool) =>
+      this.extendTool(tool),
+    );
+    const extendedTools = indexBy(enrichedTools, (tool) => tool.extendedName);
+
+    if (generation === this.cacheGeneration) {
+      this.cachedListToolsResponse = listToolsResponse;
+      this.cachedExtendedTools = extendedTools;
+    }
+    return { listToolsResponse, extendedTools };
+  }
+
+  private extendedListToolsResponse(params: {
+    listToolsResponse: ListToolsResponse;
+    extendedTools: Record<string, ExtendedTool>;
+  }): ExtendedListToolsResponse {
+    const { listToolsResponse } = params;
+    const extendedTools = Object.values(params.extendedTools);
     const allTools = [
-      ...(this.cachedListToolsResponse?.tools || []),
+      ...listToolsResponse.tools,
       ...extendedTools.map((tool) => tool.asTool()),
     ];
     const toolParentNames = Object.fromEntries(
       extendedTools.map((tool) => [tool.extendedName, tool.originalName]),
     );
     return {
-      ...this.cachedListToolsResponse,
+      ...listToolsResponse,
       tools: allTools,
       toolParentNames,
     };

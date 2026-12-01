@@ -80,3 +80,30 @@ export class TokenExpiredError extends Error {
     this.name = "TokenExpiredError";
   }
 }
+
+type ListPaginationErrorData = { method: string; pages: number };
+
+// Code string matches the SDK v2 client's SdkErrorCode.ListPaginationExceeded.
+export class ListPaginationExceededError extends Error {
+  readonly code = "LIST_PAGINATION_EXCEEDED";
+  readonly data: ListPaginationErrorData;
+  constructor(params: ListPaginationErrorData) {
+    super(
+      `${params.method}: exceeded ${params.pages} pages; upstream pagination did not terminate`,
+    );
+    this.name = "ListPaginationExceededError";
+    this.data = params;
+  }
+}
+
+export class ListPaginationNoProgressError extends Error {
+  readonly code = "LIST_PAGINATION_NO_PROGRESS";
+  readonly data: ListPaginationErrorData;
+  constructor(params: ListPaginationErrorData) {
+    super(
+      `${params.method}: page ${params.pages} repeated the previous page and cursor; upstream pagination made no progress`,
+    );
+    this.name = "ListPaginationNoProgressError";
+    this.data = params;
+  }
+}

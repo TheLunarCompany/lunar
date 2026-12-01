@@ -17,3 +17,8 @@ export const TESTKIT_SERVER_ENV_READER = join(
   "dist",
   "env-reader.js",
 );
+export const TESTKIT_SERVER_PAGINATED = join(
+  TESTKIT_SERVER_SRC,
+  "dist",
+  "paginated.js",
+);

@@ -13,6 +13,7 @@ import {
 } from "./env-var-manager.js";
 import { IdentityServiceI } from "./identity-service.js";
 import {
+  buildClient,
   resolveRemoteHeaders,
   TargetServerConnectionFactory,
 } from "./target-server-connection-factory.js";
@@ -21,6 +22,11 @@ import {
   McpxBehaviorPolicies,
 } from "./behavior-service.js";
 import { stubBehaviorService } from "./behavior-service.stub.js";
+import {
+  fixtureTool,
+  pagesOf,
+  startUpstream,
+} from "../testkit/paginated-upstream.js";
 
 const processEnvResolver: TargetServerEnvResolver = {
   resolveTargetServerEnv: (name) => process.env[name],
@@ -185,5 +191,25 @@ describe("TargetServerConnectionFactory — ENABLE_DIND gate", () => {
         dockerInDockerEnabled: true,
       }).createConnection(stdioServer, undefined),
     ).rejects.not.toThrow(DIND_DISABLED_MESSAGE);
+  });
+});
+
+describe("buildClient", () => {
+  it("returns a client that discovers tools on every upstream page", async () => {
+    const tools = Array.from({ length: 101 }, (_, i) =>
+      fixtureTool(`tool-${i}`),
+    );
+    const upstream = await startUpstream({
+      listTools: pagesOf({ tools, size: 50 }),
+      buildClient: () => buildClient("svc"),
+    });
+    try {
+      const result = await upstream.client.listTools();
+
+      expect(result.tools).toHaveLength(101);
+      expect(result.tools[100]?.name).toBe("tool-100");
+    } finally {
+      await upstream.close();
+    }
   });
 });

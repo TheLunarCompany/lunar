@@ -11,6 +11,11 @@ import {
   OriginalClientI,
 } from "./client-extension.js";
 import { noOpLogger } from "@aigw/core/logging";
+import {
+  fixtureTool,
+  pagesOf,
+  startUpstream,
+} from "../testkit/paginated-upstream.js";
 import { ZodError } from "zod/v4";
 
 import {
@@ -209,6 +214,135 @@ describe("ExtendedClient", () => {
         _meta: { progressToken: "token-1" },
       },
     ]);
+  });
+
+  describe("paginated upstreams", () => {
+    const hundredAndOne = Array.from({ length: 101 }, (_, i) =>
+      fixtureTool(`tool-${i}`),
+    );
+
+    it("does not cache a listTools result that started before invalidateCache", async () => {
+      const base = mockOriginalClient();
+      let listCalls = 0;
+      let releaseFirst: (result: { tools: Tool[] }) => void = () => {};
+      const original: OriginalClientI = {
+        ...base,
+        listTools: () => {
+          listCalls++;
+          if (listCalls === 1) {
+            return new Promise((resolve) => {
+              releaseFirst = resolve;
+            });
+          }
+          return Promise.resolve({ tools: [fixtureTool("new")] });
+        },
+      };
+      const extendedClient = new ExtendedClient(
+        "svc",
+        original,
+        () => ({}),
+        noOpLogger,
+      );
+
+      const inFlight = extendedClient.listTools();
+      extendedClient.invalidateCache();
+      releaseFirst({ tools: [fixtureTool("old")] });
+
+      expect((await inFlight).tools.map((tool) => tool.name)).toEqual(["old"]);
+      await extendedClient.callTool({ name: "new" });
+      expect(listCalls).toBe(2);
+    });
+
+    it("calls the parent of a child tool when invalidation lands during a cold-cache fetch", async () => {
+      const base = mockOriginalClient();
+      let releaseList: (result: { tools: Tool[] }) => void = () => {};
+      const original: OriginalClientI = {
+        ...base,
+        listTools: () =>
+          new Promise((resolve) => {
+            releaseList = resolve;
+          }),
+      };
+      const extendedClient = new ExtendedClient(
+        "svc",
+        original,
+        () => ({
+          parent: {
+            childTools: [{ name: "child", overrideParams: {} }],
+          },
+        }),
+        noOpLogger,
+      );
+
+      const call = extendedClient.callTool({ name: "child", arguments: {} });
+      await new Promise((resolve) => setImmediate(resolve));
+      extendedClient.invalidateCache();
+      releaseList({ tools: [fixtureTool("parent")] });
+      await call;
+
+      expect(base.recordedCalls().map((c) => c.name)).toEqual(["parent"]);
+    });
+
+    it("extends a tool that lives on a later page", async () => {
+      const upstream = await startUpstream({
+        listTools: pagesOf({ tools: hundredAndOne, size: 50 }),
+      });
+      try {
+        const extendedClient = new ExtendedClient(
+          "svc",
+          upstream.client,
+          () => ({
+            "tool-100": {
+              childTools: [
+                {
+                  name: "child-of-100",
+                  overrideParams: { mode: { value: "fixed" } },
+                },
+              ],
+            },
+          }),
+          noOpLogger,
+        );
+
+        const { tools } = await extendedClient.listTools();
+        expect(tools.map((tool) => tool.name)).toContain("child-of-100");
+
+        await extendedClient.callTool({ name: "child-of-100", arguments: {} });
+        expect(upstream.calls).toEqual([
+          { name: "tool-100", arguments: { mode: "fixed" } },
+        ]);
+      } finally {
+        await upstream.close();
+      }
+    });
+
+    it("concurrent listTools calls both return the full set", async () => {
+      const upstream = await startUpstream({
+        listTools: pagesOf({ tools: hundredAndOne, size: 50 }),
+      });
+      try {
+        const extendedClient = new ExtendedClient(
+          "svc",
+          upstream.client,
+          () => ({}),
+          noOpLogger,
+        );
+
+        const [first, second] = await Promise.all([
+          extendedClient.listTools(),
+          extendedClient.listTools(),
+        ]);
+        expect(first.tools).toHaveLength(101);
+        expect(second.tools).toHaveLength(101);
+        const listRequests = upstream.requests.length;
+
+        await extendedClient.callTool({ name: "tool-100" });
+        expect(upstream.requests).toHaveLength(listRequests);
+        expect(upstream.calls.map((call) => call.name)).toEqual(["tool-100"]);
+      } finally {
+        await upstream.close();
+      }
+    });
   });
 
   describe("invalidateCache", () => {
