@@ -455,13 +455,12 @@ describe("SessionsManager", () => {
     probe.metadata.isProbe = true;
     await sessionsManager.addSession("probe-1", probe);
 
-    const closeSpy = jest.spyOn(sessionsManager, "closeSession");
     await sessionsManager.shutdown();
-    closeSpy.mockClear();
+    const closeCalls = recordCloseSessionCalls(sessionsManager);
 
     // If the probe timer were left running, it would fire here and close it.
     await waitFor(80);
-    expect(closeSpy).not.toHaveBeenCalled();
+    expect(closeCalls).toHaveLength(0);
   });
 
   it("flags a session unresponsive on a missed ping and clears it on recovery", async () => {
@@ -747,7 +746,7 @@ describe("SessionsManager", () => {
     let pingCalls = 0;
     const session = sessionsManager.getSession(sessionId);
     if (!session) throw new Error("session missing");
-    session.server.request = jest.fn(async () => {
+    session.server.request = (async () => {
       pingCalls += 1;
       return {};
     }) as typeof session.server.request;
@@ -1595,6 +1594,19 @@ function openNotificationStream(
   const generation = manager.liveness.beginNotificationStream(sessionId);
   manager.liveness.markNotificationStreamOpen({ sessionId, generation });
   return generation;
+}
+
+// Wraps closeSession on this manager to record each call, then runs the real one.
+function recordCloseSessionCalls(
+  manager: SessionsManager,
+): Parameters<SessionsManager["closeSession"]>[] {
+  const calls: Parameters<SessionsManager["closeSession"]>[] = [];
+  const closeSession = manager.closeSession.bind(manager);
+  manager.closeSession = (...args) => {
+    calls.push(args);
+    return closeSession(...args);
+  };
+  return calls;
 }
 
 async function waitFor(ms: number): Promise<void> {

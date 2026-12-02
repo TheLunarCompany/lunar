@@ -1,2 +1,17 @@
 {
+  "src/server/streamable-event-store.test.ts": {
+    "no-restricted-properties": {
+      "count": 9
+    }
+  },
+  "src/services/sessions.test.ts": {
+    "no-restricted-properties": {
+      "count": 5
+    }
+  },
+  "src/services/upstream-handler.test.ts": {
+    "no-restricted-properties": {
+      "count": 27
+    }
+  }
 }

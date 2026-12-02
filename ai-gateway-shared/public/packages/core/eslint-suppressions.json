@@ -1,2 +1,7 @@
 {
+  "src/time/timeout.test.ts": {
+    "no-restricted-properties": {
+      "count": 6
+    }
+  }
 }

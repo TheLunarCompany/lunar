@@ -1,12 +1,5 @@
 import { noOpLogger } from "@aigw/core/logging";
-import {
-  describe,
-  it,
-  expect,
-  beforeEach,
-  afterEach,
-  jest,
-} from "@jest/globals";
+import { describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import {
   CapabilityOrigin,
   CapabilityRegistry,
@@ -148,42 +141,54 @@ describe("CapabilityRegistry", () => {
 
   describe("onChanged", () => {
     it("fires on registerServer", () => {
-      const cb = jest.fn<() => void>();
+      const notified: true[] = [];
+      const cb = () => {
+        notified.push(true);
+      };
       registry.onChanged(cb);
       registry.registerServer("github", { tools: [makeTool("a")] });
 
-      expect(cb).toHaveBeenCalledTimes(1);
+      expect(notified).toHaveLength(1);
     });
 
     it("fires once per state change", () => {
-      const cb = jest.fn<() => void>();
+      const notified: true[] = [];
+      const cb = () => {
+        notified.push(true);
+      };
       registry.onChanged(cb);
 
       registry.registerServer("github", { tools: [makeTool("a")] });
       registry.registerServer("slack", { tools: [makeTool("b")] });
       registry.unregisterServer("github");
 
-      expect(cb).toHaveBeenCalledTimes(3);
+      expect(notified).toHaveLength(3);
     });
 
     it("unsubscribe stops future callbacks", () => {
-      const cb = jest.fn<() => void>();
+      const notified: true[] = [];
+      const cb = () => {
+        notified.push(true);
+      };
       const unsub = registry.onChanged(cb);
       unsub();
 
       registry.registerServer("github", { tools: [makeTool("a")] });
-      expect(cb).not.toHaveBeenCalled();
+      expect(notified).toHaveLength(0);
     });
   });
 
   describe("shutdown", () => {
     it("clears all listeners", () => {
-      const cb = jest.fn<() => void>();
+      const notified: true[] = [];
+      const cb = () => {
+        notified.push(true);
+      };
       registry.onChanged(cb);
       registry.shutdown();
 
       registry.registerServer("github", { tools: [makeTool("a")] });
-      expect(cb).not.toHaveBeenCalled();
+      expect(notified).toHaveLength(0);
     });
   });
 });

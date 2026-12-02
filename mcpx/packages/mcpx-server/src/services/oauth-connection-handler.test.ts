@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { describe, expect, it } from "@jest/globals";
 import { noOpLogger } from "@aigw/core/logging";
 import { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -633,18 +633,16 @@ describe("OAuthConnectionHandler", () => {
             createMockExtendedClientBuilder(),
             noOpLogger,
           );
-          jest
-            .spyOn(
-              handler as unknown as { buildTransport: () => Transport },
-              "buildTransport",
-            )
-            .mockReturnValue({
-              start: async () => {
-                throw connectError;
-              },
-              send: async () => {},
-              close: async () => {},
-            });
+          const failingTransport: Transport = {
+            start: async () => {
+              throw connectError;
+            },
+            send: async () => {},
+            close: async () => {},
+          };
+          (
+            handler as unknown as { buildTransport: () => Transport }
+          ).buildTransport = () => failingTransport;
           return { handler, deletedTokensFor };
         }
 
@@ -737,19 +735,21 @@ describe("OAuthConnectionHandler", () => {
           },
           discoverAuthorizationServerMetadata: async () => undefined,
         };
-        const handler = new OAuthConnectionHandler(
+        const client = { close: async () => {} } as unknown as ExtendedClientI;
+        const reuseResult: ExistingTokensResult = opts.reuseSucceeds
+          ? { kind: "connected", client }
+          : { kind: opts.reuseRateLimited ? "rate-limited" : "failed" };
+        class ScriptedReuseHandler extends OAuthConnectionHandler {
+          override async safeTryWithExistingTokens(): Promise<ExistingTokensResult> {
+            return reuseResult;
+          }
+        }
+        const handler = new ScriptedReuseHandler(
           sessionManager,
           createMockExtendedClientBuilder(),
           noOpLogger,
           discovery,
         );
-        const client = { close: async () => {} } as unknown as ExtendedClientI;
-        const reuseResult: ExistingTokensResult = opts.reuseSucceeds
-          ? { kind: "connected", client }
-          : { kind: opts.reuseRateLimited ? "rate-limited" : "failed" };
-        jest
-          .spyOn(handler, "safeTryWithExistingTokens")
-          .mockResolvedValue(reuseResult);
         return { handler, client };
       }
 

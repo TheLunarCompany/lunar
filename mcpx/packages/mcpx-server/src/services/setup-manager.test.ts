@@ -303,19 +303,22 @@ describe("SetupManager", () => {
     // (removeClient) is distinguishable from a server never being added.
     function createFakeUpstreamHandler() {
       let connected: TargetServer[] = [];
-      const addClient = jest.fn(async (server: TargetServer) => {
+      const removedNames: string[] = [];
+      const addClient = async (server: TargetServer) => {
         if (server.name === "Duplicate") {
           throw new Error('Server "Duplicate" already exists');
         }
         connected = [...connected, server];
-      });
-      const removeClient = jest.fn(async (name: string) => {
+      };
+      const removeClient = async (name: string) => {
+        removedNames.push(name);
         connected = connected.filter((s) => s.name !== name);
-      });
+      };
       return {
         get servers() {
           return connected;
         },
+        removedNames,
         addClient,
         removeClient,
       };
@@ -323,9 +326,9 @@ describe("SetupManager", () => {
 
     function createFakeConfigService() {
       return {
-        getConfig: jest.fn(() => structuredClone(DEFAULT_CONFIG)),
-        withLock: jest.fn(async (fn: () => Promise<unknown>) => fn()),
-        updateConfig: jest.fn(async () => true),
+        getConfig: () => structuredClone(DEFAULT_CONFIG),
+        withLock: async (fn: () => Promise<unknown>) => fn(),
+        updateConfig: async () => true,
       };
     }
 
@@ -333,13 +336,17 @@ describe("SetupManager", () => {
       const linked = { ...calculatorServer, catalogItemId: "removed-item" };
       const upstream = {
         servers: [] as TargetServer[],
-        addClient: jest.fn(async (server: TargetServer) => {
+        added: [] as TargetServer[],
+        addedBlocked: [] as TargetServer[],
+        addClient: async (server: TargetServer) => {
+          upstream.added.push(server);
           upstream.servers.push(server);
-        }),
-        addBlockedClient: jest.fn(async (server: TargetServer) => {
+        },
+        addBlockedClient: async (server: TargetServer) => {
+          upstream.addedBlocked.push(server);
           upstream.servers.push(server);
-        }),
-        removeClient: jest.fn(async () => {}),
+        },
+        removeClient: async () => {},
       };
       const config = createFakeConfigService();
       const manager = new SetupManager(
@@ -362,8 +369,8 @@ describe("SetupManager", () => {
         },
         config: {},
       });
-      expect(upstream.addClient).toHaveBeenCalledWith(echoServer);
-      expect(upstream.addBlockedClient).toHaveBeenCalledWith(linked);
+      expect(upstream.added).toContainEqual(echoServer);
+      expect(upstream.addedBlocked).toContainEqual(linked);
       expect(Object.keys(echoed.targetServers).sort()).toEqual(
         [echoServer.name, linked.name].sort(),
       );
@@ -408,7 +415,7 @@ describe("SetupManager", () => {
       });
 
       // The failing add is dropped, but the successful one is NOT rolled back.
-      expect(upstreamHandler.removeClient).not.toHaveBeenCalled();
+      expect(upstreamHandler.removedNames).toHaveLength(0);
       expect(result.targetServers).toHaveProperty("echo-service");
       expect(result.targetServers).not.toHaveProperty("Duplicate");
     });

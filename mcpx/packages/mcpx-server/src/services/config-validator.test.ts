@@ -32,7 +32,6 @@ describe("ConfigValidator", () => {
   afterEach(() => {
     process.env = { ...originalEnv, VERSION: "1.0.0", INSTANCE_ID: "0" };
     resetEnv();
-    jest.restoreAllMocks();
   });
 
   const createBaseConfig = (): Config => structuredClone(DEFAULT_CONFIG);

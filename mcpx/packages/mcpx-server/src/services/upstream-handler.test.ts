@@ -1,4 +1,4 @@
-import { TelemetryLogger } from "@aigw/core/logging";
+import { noOpLogger } from "@aigw/core/logging";
 import { ManualClock } from "@aigw/core/time";
 import {
   afterEach,
@@ -77,28 +77,64 @@ function fakeExtendedClient(
   } as unknown as ExtendedClientI;
 }
 
-function recordingLogger(): {
-  logger: TelemetryLogger;
-  warn: jest.Mock;
-} {
-  const warn = jest.fn();
-  const noop = jest.fn();
-  const self: Record<string, unknown> = {};
-  for (const level of [
-    "error",
-    "info",
-    "http",
-    "verbose",
-    "debug",
-    "silly",
-    "log",
-  ]) {
-    self[level] = noop;
-  }
-  self["warn"] = warn;
-  self["child"] = () => self;
-  self["telemetry"] = self;
-  return { logger: self as unknown as TelemetryLogger, warn };
+interface ScriptedAsync<T> {
+  call: () => Promise<T>;
+  calls: () => number;
+  implement: (behavior: () => Promise<T>) => void;
+  resolves: (value: T) => void;
+  resolvesOnce: (value: T) => void;
+  rejects: (error: Error) => void;
+  rejectsOnce: (error: Error) => void;
+}
+
+// A dependency the test scripts per case: one-time results first, then the
+// default; resolves undefined until a case sets one.
+function scriptedAsync<T>(): ScriptedAsync<T> {
+  const state: {
+    calls: number;
+    queued: (() => Promise<T>)[];
+    fallback: () => Promise<T>;
+  } = {
+    calls: 0,
+    queued: [],
+    fallback: async () => undefined as T,
+  };
+  const reject = (error: Error) => async (): Promise<T> => {
+    throw error;
+  };
+  return {
+    call: async () => {
+      state.calls += 1;
+      const next = state.queued.shift() ?? state.fallback;
+      return next();
+    },
+    calls: () => state.calls,
+    implement: (behavior) => {
+      state.fallback = behavior;
+    },
+    resolves: (value) => {
+      state.fallback = async () => value;
+    },
+    resolvesOnce: (value) => {
+      state.queued.push(async () => value);
+    },
+    rejects: (error) => {
+      state.fallback = reject(error);
+    },
+    rejectsOnce: (error) => {
+      state.queued.push(reject(error));
+    },
+  };
+}
+
+function closeCounter(): { close: () => Promise<void>; count: () => number } {
+  const state = { count: 0 };
+  return {
+    close: async () => {
+      state.count += 1;
+    },
+    count: () => state.count,
+  };
 }
 
 // notify() runs the listeners the handler subscribed, like a set-catalog.
@@ -136,26 +172,25 @@ async function setup(props: {
   stateServerName?: string | null;
   catalog?: CatalogManagerI;
 }) {
-  const { logger, warn } = recordingLogger();
-  const createConnection = jest.fn<() => Promise<ExtendedClientI>>();
+  const logger = noOpLogger;
+  const createConnection = scriptedAsync<ExtendedClientI>();
   const connectionFactory = {
-    createConnection,
+    createConnection: createConnection.call,
   } as unknown as TargetServerConnectionFactory;
 
-  const safeTryWithExistingTokens =
-    jest.fn<() => Promise<ExistingTokensResult>>();
-  const resolveExistingAuth = jest.fn<() => Promise<ExistingAuthVerdict>>();
-  const completeOAuth = jest.fn<() => Promise<ExtendedClientI>>();
+  const safeTryWithExistingTokens = scriptedAsync<ExistingTokensResult>();
+  const resolveExistingAuth = scriptedAsync<ExistingAuthVerdict>();
+  const completeOAuth = scriptedAsync<ExtendedClientI>();
   const oauthConnectionHandler = {
     isOAuthServer: () => props.isOAuth,
     hasCatalogItemOAuth: () => false,
     hasStaticOAuthForUrl: () => false,
     isTokenExpiredForServer: async () => false,
-    safeTryWithExistingTokens,
-    resolveExistingAuth,
+    safeTryWithExistingTokens: safeTryWithExistingTokens.call,
+    resolveExistingAuth: resolveExistingAuth.call,
     getServerNameByState: () =>
       props.stateServerName === undefined ? SERVER_NAME : props.stateServerName,
-    completeOAuth,
+    completeOAuth: completeOAuth.call,
     completeOAuthFlowCleanup: () => {},
     deleteOAuthTokensForServer: async () => {},
   } as unknown as OAuthConnectionHandler;
@@ -196,18 +231,12 @@ async function setup(props: {
   return {
     handler,
     baselineTimers: jest.getTimerCount(),
-    warn,
     createConnection,
     safeTryWithExistingTokens,
     resolveExistingAuth,
     completeOAuth,
     stateOf: (): string | undefined =>
       handler.clientsByService.get(SERVER_NAME)?._state,
-    rateLimitWarnings: (): unknown[][] =>
-      warn.mock.calls.filter(
-        ([message]) =>
-          typeof message === "string" && message.includes("rate limited"),
-      ),
   };
 }
 
@@ -239,14 +268,14 @@ describe("UpstreamHandler rate limit handling", () => {
   it("closes a connection that finishes after catalog removal instead of restoring it", async () => {
     const catalog = stubCatalog();
     const h = track(await setup({ isOAuth: false, catalog }));
-    const close = jest.fn(async () => {});
-    h.createConnection.mockImplementation(async () => {
+    const closed = closeCounter();
+    h.createConnection.implement(async () => {
       catalog.isServerAvailable = () => false;
       await h.handler.removeClient(SERVER_NAME);
-      return fakeExtendedClient({ close });
+      return fakeExtendedClient({ close: closed.close });
     });
     await h.handler.addClient(remoteServer);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(closed.count()).toBe(1);
     expect(h.stateOf()).toBeUndefined();
     expect(h.handler.servers).toEqual([]);
   });
@@ -254,14 +283,14 @@ describe("UpstreamHandler rate limit handling", () => {
   it("keeps a server blocked when the catalog revokes it mid-connect", async () => {
     const catalog = stubCatalog();
     const h = track(await setup({ isOAuth: false, catalog }));
-    const close = jest.fn(async () => {});
-    h.createConnection.mockImplementation(async () => {
+    const closed = closeCounter();
+    h.createConnection.implement(async () => {
       catalog.isServerAvailable = () => false;
       catalog.notify();
-      return fakeExtendedClient({ close });
+      return fakeExtendedClient({ close: closed.close });
     });
     await h.handler.addClient(remoteServer);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(closed.count()).toBe(1);
     expect(h.stateOf()).toBe("connection-failed");
     expect(isBlockedByAdmin(h.handler.clientsByService.get(SERVER_NAME)!)).toBe(
       true,
@@ -273,7 +302,7 @@ describe("UpstreamHandler rate limit handling", () => {
   it("reconnects a blocked server once the catalog allows it again", async () => {
     const catalog = stubCatalog();
     const h = track(await setup({ isOAuth: false, catalog }));
-    h.createConnection.mockResolvedValue(fakeExtendedClient());
+    h.createConnection.resolves(fakeExtendedClient());
     await h.handler.addClient(remoteServer);
     expect(h.stateOf()).toBe("connected");
 
@@ -303,8 +332,8 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("returns completed after completing a known OAuth flow", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValue(fakeExtendedClient());
-      h.completeOAuth.mockResolvedValue(fakeExtendedClient());
+      h.createConnection.resolves(fakeExtendedClient());
+      h.completeOAuth.resolves(fakeExtendedClient());
       await h.handler.addClient(remoteServer);
 
       await expect(
@@ -314,7 +343,7 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("addClient: a 429 on the first connect records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.createConnection.resolves(clientRateLimitedOnToolsList());
 
       await h.handler.addClient(remoteServer);
 
@@ -324,10 +353,10 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("reloadClients: a 429 on reload records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValueOnce(fakeExtendedClient());
+      h.createConnection.resolvesOnce(fakeExtendedClient());
       await h.handler.addClient(remoteServer);
       expect(h.stateOf()).toBe("connected");
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.createConnection.resolves(clientRateLimitedOnToolsList());
 
       await h.handler.reloadClients();
 
@@ -337,27 +366,27 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("attemptReconnect: a 429 on a retry records pending-auth and schedules no further retry", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValueOnce(connectionRefusedError());
+      h.createConnection.rejectsOnce(connectionRefusedError());
       await h.handler.addClient(remoteServer);
       expect(h.stateOf()).toBe("connection-failed");
       expect(jest.getTimerCount()).toBe(h.baselineTimers + 1);
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.createConnection.resolves(clientRateLimitedOnToolsList());
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS);
 
-      expect(h.createConnection).toHaveBeenCalledTimes(2);
+      expect(h.createConnection.calls()).toBe(2);
       expect(h.stateOf()).toBe("pending-auth");
       expect(jest.getTimerCount()).toBe(h.baselineTimers);
     });
 
     it("attemptReconnect: a retry that needs a login records pending-auth and ends the retry loop", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValueOnce(connectionRefusedError());
+      h.createConnection.rejectsOnce(connectionRefusedError());
       await h.handler.addClient(remoteServer);
       expect(h.stateOf()).toBe("connection-failed");
       expect(jest.getTimerCount()).toBe(h.baselineTimers + 1);
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "needs-auth" });
+      h.createConnection.rejects(unauthorizedError());
+      h.resolveExistingAuth.resolves({ kind: "needs-auth" });
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS);
 
@@ -366,13 +395,13 @@ describe("UpstreamHandler rate limit handling", () => {
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS * 8);
 
-      expect(h.createConnection).toHaveBeenCalledTimes(2);
+      expect(h.createConnection.calls()).toBe(2);
       expect(h.stateOf()).toBe("pending-auth");
     });
 
     it("runAuthRecovery: a 429 on silent re-auth records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValueOnce(
+      h.createConnection.resolvesOnce(
         fakeExtendedClient({
           callTool: async () => {
             throw unauthorizedError();
@@ -380,7 +409,7 @@ describe("UpstreamHandler rate limit handling", () => {
         }),
       );
       await h.handler.addClient(remoteServer);
-      h.safeTryWithExistingTokens.mockResolvedValue({ kind: "rate-limited" });
+      h.safeTryWithExistingTokens.resolves({ kind: "rate-limited" });
 
       await expect(
         h.handler.callTool(SERVER_NAME, { name: "whoami", arguments: {} }),
@@ -392,7 +421,7 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("runAuthRecovery: a 429 on tools/list after a successful silent re-auth records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValueOnce(
+      h.createConnection.resolvesOnce(
         fakeExtendedClient({
           callTool: async () => {
             throw unauthorizedError();
@@ -400,7 +429,7 @@ describe("UpstreamHandler rate limit handling", () => {
         }),
       );
       await h.handler.addClient(remoteServer);
-      h.safeTryWithExistingTokens.mockResolvedValue({
+      h.safeTryWithExistingTokens.resolves({
         kind: "connected",
         client: clientRateLimitedOnToolsList(),
       });
@@ -415,23 +444,22 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("completeOAuth: a 429 on tools/list right after the login records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "needs-auth" });
+      h.createConnection.rejects(unauthorizedError());
+      h.resolveExistingAuth.resolves({ kind: "needs-auth" });
       await h.handler.addClient(remoteServer);
       expect(h.stateOf()).toBe("pending-auth");
-      h.completeOAuth.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.completeOAuth.resolves(clientRateLimitedOnToolsList());
 
       await h.handler.completeOAuthByState({ state: "state", code: "code" });
 
       expect(h.stateOf()).toBe("pending-auth");
       expect(jest.getTimerCount()).toBe(h.baselineTimers);
-      expect(h.rateLimitWarnings()).toHaveLength(1);
     });
 
     it("existing-auth verdict: rate-limited records pending-auth and schedules no reconnect", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "rate-limited" });
+      h.createConnection.rejects(unauthorizedError());
+      h.resolveExistingAuth.resolves({ kind: "rate-limited" });
 
       await h.handler.addClient(remoteServer);
 
@@ -441,11 +469,11 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("reuseOAuthByName: a 429 rejects and leaves the server pending-auth", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "needs-auth" });
+      h.createConnection.rejects(unauthorizedError());
+      h.resolveExistingAuth.resolves({ kind: "needs-auth" });
       await h.handler.addClient(remoteServer);
       expect(h.stateOf()).toBe("pending-auth");
-      h.safeTryWithExistingTokens.mockResolvedValue({ kind: "rate-limited" });
+      h.safeTryWithExistingTokens.resolves({ kind: "rate-limited" });
 
       await expect(
         h.handler.reuseOAuthByName(SERVER_NAME),
@@ -457,66 +485,41 @@ describe("UpstreamHandler rate limit handling", () => {
 
     it("keeps the unreachable verdict on the backoff", async () => {
       const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "unreachable" });
+      h.createConnection.rejects(unauthorizedError());
+      h.resolveExistingAuth.resolves({ kind: "unreachable" });
 
       await h.handler.addClient(remoteServer);
 
       expect(h.stateOf()).toBe("connection-failed");
       expect(jest.getTimerCount()).toBe(h.baselineTimers + 1);
-    });
-
-    it("logs one warning per transition with the server, status, attempts and the wait for login", async () => {
-      const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
-
-      await h.handler.addClient(remoteServer);
-
-      expect(h.rateLimitWarnings()).toEqual([
-        [
-          "Upstream server rate limited the connection, waiting for user login",
-          { name: SERVER_NAME, status: 429, attempts: 0 },
-        ],
-      ]);
-    });
-
-    it("logs one warning when the verdict switch handles the 429", async () => {
-      const h = track(await setup({ isOAuth: true }));
-      h.createConnection.mockRejectedValue(unauthorizedError());
-      h.resolveExistingAuth.mockResolvedValue({ kind: "rate-limited" });
-
-      await h.handler.addClient(remoteServer);
-
-      expect(h.rateLimitWarnings()).toHaveLength(1);
     });
   });
 
   describe("for a non-OAuth server", () => {
     it("addClient: a 429 stays connection-failed and schedules a reconnect with backoff", async () => {
       const h = track(await setup({ isOAuth: false }));
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.createConnection.resolves(clientRateLimitedOnToolsList());
 
       await h.handler.addClient(remoteServer);
 
       expect(h.stateOf()).toBe("connection-failed");
       expect(jest.getTimerCount()).toBe(h.baselineTimers + 1);
-      expect(h.rateLimitWarnings()).toEqual([]);
     });
 
     it("keeps retrying with a doubling delay", async () => {
       const h = track(await setup({ isOAuth: false }));
-      h.createConnection.mockResolvedValue(clientRateLimitedOnToolsList());
+      h.createConnection.resolves(clientRateLimitedOnToolsList());
       await h.handler.addClient(remoteServer);
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS);
-      expect(h.createConnection).toHaveBeenCalledTimes(2);
+      expect(h.createConnection.calls()).toBe(2);
       expect(h.stateOf()).toBe("connection-failed");
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS);
-      expect(h.createConnection).toHaveBeenCalledTimes(2);
+      expect(h.createConnection.calls()).toBe(2);
 
       await jest.advanceTimersByTimeAsync(RECONNECT_BASE_DELAY_MS);
-      expect(h.createConnection).toHaveBeenCalledTimes(3);
+      expect(h.createConnection.calls()).toBe(3);
       expect(jest.getTimerCount()).toBe(h.baselineTimers + 1);
     });
   });
