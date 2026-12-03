@@ -9,6 +9,10 @@ import { updateSavedSetupPayloadSchema } from "./update-saved-setup.js";
 import { dynamicCapabilitiesMatchingPayloadSchema } from "./llm-completion.js";
 import { toolCallBatchPayloadSchema } from "./tool-call-batch.js";
 import {
+  auditLogBatchPayloadSchema,
+  listAuditLogsPayloadSchema,
+} from "./audit-log.js";
+import {
   saveOAuthTokenPayloadSchema,
   loadOAuthTokenPayloadSchema,
   deleteOAuthTokensPayloadSchema,
@@ -39,6 +43,8 @@ export const webappBoundPayloads = {
   updateSavedSetup: updateSavedSetupPayloadSchema,
   dynamicCapabilitiesMatching: dynamicCapabilitiesMatchingPayloadSchema,
   toolCallBatch: toolCallBatchPayloadSchema,
+  auditLogBatch: auditLogBatchPayloadSchema,
+  listAuditLogs: listAuditLogsPayloadSchema,
   saveOAuthToken: saveOAuthTokenPayloadSchema,
   loadOAuthToken: loadOAuthTokenPayloadSchema,
   deleteOAuthTokens: deleteOAuthTokensPayloadSchema,
@@ -68,6 +74,8 @@ export const WEBAPP_BOUND_EVENTS = {
   UPDATE_SAVED_SETUP: "update-saved-setup",
   DYNAMIC_CAPABILITIES_MATCHING: "dynamic-capabilities-matching",
   TOOL_CALL_BATCH: "tool-call-batch",
+  AUDIT_LOG_BATCH: "audit-log-batch",
+  LIST_AUDIT_LOGS: "list-audit-logs",
   SAVE_OAUTH_TOKEN: "save-oauth-token",
   LOAD_OAUTH_TOKEN: "load-oauth-token",
   DELETE_OAUTH_TOKENS: "delete-oauth-tokens",
@@ -101,6 +109,8 @@ export const webappBoundSchemasByEvent = {
   [WEBAPP_BOUND_EVENTS.DYNAMIC_CAPABILITIES_MATCHING]:
     dynamicCapabilitiesMatchingPayloadSchema,
   [WEBAPP_BOUND_EVENTS.TOOL_CALL_BATCH]: toolCallBatchPayloadSchema,
+  [WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH]: auditLogBatchPayloadSchema,
+  [WEBAPP_BOUND_EVENTS.LIST_AUDIT_LOGS]: listAuditLogsPayloadSchema,
   [WEBAPP_BOUND_EVENTS.SAVE_OAUTH_TOKEN]: saveOAuthTokenPayloadSchema,
   [WEBAPP_BOUND_EVENTS.LOAD_OAUTH_TOKEN]: loadOAuthTokenPayloadSchema,
   [WEBAPP_BOUND_EVENTS.DELETE_OAUTH_TOKENS]: deleteOAuthTokensPayloadSchema,

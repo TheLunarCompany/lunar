@@ -17,6 +17,16 @@ export {
   updateSavedSetupAckSchema,
 } from "./webapp-bound/saved-setups-ack.js";
 export {
+  auditLogBatchPayloadSchema,
+  listAuditLogsPayloadSchema,
+  listAuditLogsAckSchema,
+} from "./webapp-bound/audit-log.js";
+export type {
+  AuditLogBatchPayload,
+  ListAuditLogsPayload,
+  ListAuditLogsAck,
+} from "./webapp-bound/audit-log.js";
+export {
   dynamicCapabilitiesMatchingPayloadSchema,
   dynamicCapabilitiesMatchingResponseSchema,
   dynamicCapabilitiesMatchingAckSchema,
