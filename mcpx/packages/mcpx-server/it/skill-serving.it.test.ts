@@ -85,7 +85,7 @@ describe("Skill serving under scoping over StreamableHTTP", () => {
     // Arrange: skill is in the store but not enabled for anyone yet.
     beforeAll(async () => {
       harness = buildHarness(ENABLED_TAG);
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
       harness.services.skills.store.applyPersonalSkills({ skills: [SKILL] });
     }, 15_000);
 
@@ -237,7 +237,7 @@ describe("Skill serving under scoping over StreamableHTTP", () => {
 
     beforeAll(async () => {
       harness = buildHarness(ENABLED_TAG);
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
     }, 15_000);
 
     afterAll(async () => {
@@ -333,7 +333,7 @@ describe("Skill serving under scoping over StreamableHTTP", () => {
 
     beforeAll(async () => {
       harness = buildHarness(OTHER_TAG);
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
       harness.services.skills.store.applyPersonalSkills({ skills: [SKILL] });
     }, 15_000);
 

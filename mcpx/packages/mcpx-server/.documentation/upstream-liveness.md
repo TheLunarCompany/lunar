@@ -87,5 +87,4 @@ not only token reads. Removing that trigger is AIGW-449.
 
 - The base delay serves the OAuth path but is also the first delay after a real teardown, so a recovered server waits a full base delay before the first retry. A reason-aware schedule (immediate first attempt for transport teardown, slow for pending auth) is the follow-up. Talk to Eitan before touching it.
 - Under jest, undici's `TypeError: fetch failed` is created in another realm and fails `instanceof Error`, so `makeError` yields "Unknown error" and `isTransportError` returns false. ITs take an upstream down with a 503 instead of closing the socket. Making error detection realm-safe is its own ticket.
-- The tool-call cache (`ENABLE_TOOL_CALL_CACHE`, on in the IT mock hub) answers identical calls without touching the upstream. ITs that need the upstream hit must vary the arguments.
 - After a 429, MCPX stops pinging that client until it reconnects, with no timed cooldown. The SDK's `StreamableHTTPError` drops `Retry-After`. Only tool calls can then detect a server that dies with no traffic. This is accepted: more pings would use up more of the quota. Revisit if the SDK exposes the response headers.

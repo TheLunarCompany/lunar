@@ -6,9 +6,9 @@ import { execFile } from 'child_process';
 import axios from 'axios';
 import { setTimeout as delay } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { ClaudeDesktopAgentRequirement } from '../types';
 import { AiAgentController, AgentPreparationResult } from './types';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -106,7 +106,7 @@ export class ClaudeDesktopController implements AiAgentController {
   private startedAgent = false;
   private useStub = false;
   private stubClient?: Client;
-  private stubTransport?: SSEClientTransport;
+  private stubTransport?: StreamableHTTPClientTransport;
 
   constructor(requirement: ClaudeDesktopAgentRequirement, state: ClaudeDesktopState) {
     this.requirement = requirement;
@@ -302,7 +302,7 @@ export class ClaudeDesktopController implements AiAgentController {
       'user-agent': 'claude-stub/1.0.0',
     };
 
-    const transport = new SSEClientTransport(new URL(DEFAULT_MCP_URL), {
+    const transport = new StreamableHTTPClientTransport(new URL(DEFAULT_MCP_URL), {
       requestInit: { headers },
     });
     transport.onerror = (error) => {

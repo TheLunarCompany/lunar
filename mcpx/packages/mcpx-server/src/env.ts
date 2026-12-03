@@ -91,13 +91,6 @@ const envSchema = z
     // (1s + 1.5s) plus network slack. 0 disables the grace period.
     NOTIFICATION_STREAM_RECONNECT_GRACE_MS: z.coerce.number().default(15_000),
     DOWNSTREAM_KEEPALIVE_INTERVAL_MS: z.coerce.number().default(25000),
-    ENABLE_TOOL_CALL_CACHE: z.stringbool().default(false),
-    TOOL_CALL_CACHE_TTL_MS: z.coerce.number().default(5 * 60_000),
-    TOOL_CALL_CACHE_MAX_ENTRIES: z.coerce.number().default(1000),
-    ENABLE_STREAMABLE_EVENT_STORE: z.stringbool().default(false),
-    STREAMABLE_EVENT_STORE_MAX_EVENT_AGE_MS: z.coerce
-      .number()
-      .default(5 * 60_000),
     PROBE_CLIENTS_GRACE_LIVENESS_PERIOD_MS: z.coerce.number().default(10000),
     AGENT_SESSION_TTL_MIN: z.coerce.number().default(30),
     KEEPALIVE_SWEEP_INTERVAL_MIN: z.coerce.number().default(1),
@@ -198,11 +191,6 @@ const NON_SECRET_KEYS = [
   "PING_INTERVAL_MS",
   "NOTIFICATION_STREAM_RECONNECT_GRACE_MS",
   "DOWNSTREAM_KEEPALIVE_INTERVAL_MS",
-  "ENABLE_TOOL_CALL_CACHE",
-  "TOOL_CALL_CACHE_TTL_MS",
-  "TOOL_CALL_CACHE_MAX_ENTRIES",
-  "ENABLE_STREAMABLE_EVENT_STORE",
-  "STREAMABLE_EVENT_STORE_MAX_EVENT_AGE_MS",
   "PROBE_CLIENTS_GRACE_LIVENESS_PERIOD_MS",
   "AGENT_SESSION_TTL_MIN",
   "KEEPALIVE_SWEEP_INTERVAL_MIN",

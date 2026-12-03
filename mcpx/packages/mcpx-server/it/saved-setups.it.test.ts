@@ -13,7 +13,7 @@ describe("Saved Setups Endpoints", () => {
 
   beforeAll(async () => {
     harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
   });
 
   afterAll(async () => {

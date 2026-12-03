@@ -5,7 +5,7 @@ import { ChildProcess, execFile, spawn, type ExecFileException } from 'child_pro
 import fs from 'fs';
 import { setTimeout as delay } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CursorCliAgentRequirement } from '../types';
 import { AiAgentController, AgentPreparationResult } from './types';
 import {
@@ -51,7 +51,7 @@ export class CursorCliController implements AiAgentController {
   private agentReady = false;
   private useStub: boolean;
   private stubClient?: Client;
-  private stubTransport?: SSEClientTransport;
+  private stubTransport?: StreamableHTTPClientTransport;
 
   constructor(requirement: CursorCliAgentRequirement, state: CursorCliState) {
     this.requirement = requirement;
@@ -209,19 +209,10 @@ export class CursorCliController implements AiAgentController {
     };
 
     const baseUrl = new URL(this.state.url);
-    const sseUrl = new URL(baseUrl.toString());
-    sseUrl.pathname = '/sse';
+    const httpUrl = new URL(baseUrl.toString());
+    httpUrl.pathname = '/mcp';
 
-    const transport = new SSEClientTransport(sseUrl, {
-      eventSourceInit: {
-        fetch: async (url, init) => {
-          const combined = new Headers(init?.headers);
-          for (const [key, value] of Object.entries(headers)) {
-            combined.set(key, value);
-          }
-          return fetch(url, { ...init, headers: combined });
-        },
-      },
+    const transport = new StreamableHTTPClientTransport(httpUrl, {
       requestInit: { headers },
     });
     transport.onerror = (error) => {

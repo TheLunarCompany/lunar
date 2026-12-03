@@ -22,8 +22,6 @@ function createBehaviorService(
       enableResourceCapability: flat.enableResourceCapability,
       enablePromptCapability: flat.enablePromptCapability,
       enableSkillScoping: flat.enableSkillScoping,
-      enableStreamableEventStore: flat.enableStreamableEventStore,
-      enableToolCallCache: flat.enableToolCallCache,
     },
     policies: {
       logLevel: flat.logLevel,
@@ -52,8 +50,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: true,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: { stdioServersEnabled: true, dockerInDockerEnabled: true },
         },
@@ -76,8 +72,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: false,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: {
             stdioServersEnabled: false,
@@ -97,8 +91,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: true,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: { stdioServersEnabled: true, dockerInDockerEnabled: true },
         },
@@ -109,8 +101,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: false,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: {
             stdioServersEnabled: false,
@@ -129,8 +119,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: true,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: { stdioServersEnabled: true, dockerInDockerEnabled: true },
         },
@@ -141,8 +129,6 @@ describe("BehaviorService", () => {
         newValues: {
           featureFlags: {
             enableResourceCapability: false,
-            enableStreamableEventStore: false,
-            enableToolCallCache: false,
           },
           policies: { stdioServersEnabled: true, dockerInDockerEnabled: true },
         },

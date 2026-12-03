@@ -15,7 +15,7 @@ describe("Target Server Activation", () => {
   }
 
   beforeAll(async () => {
-    await harness.initialize("SSE");
+    await harness.initialize();
   });
 
   beforeEach(async () => {

@@ -28,7 +28,6 @@ export type TomlConfig = {
 export type CustomMcpConfig = {
   description: string;
   streamableHttpExample: { transport: string; code: string };
-  sseExample: { transport: string; code: string };
   clientSetup: { code: string };
 };
 
@@ -198,7 +197,7 @@ url = "${mcpxUrl}"
         const mcpxUrl = getMcpxServerURLSync();
         return {
           description:
-            "MCPX is essentially a MCP server, just like any other. Connecting to it using the SDK is similar to any MCP integration. Because MCPX adopts a remote-first approach - that is, it is meant to be deployed on the cloud - it accepts SSE connections and not stdio ones.",
+            "MCPX is essentially a MCP server, just like any other. Connecting to it using the SDK is similar to any MCP integration. Because MCPX adopts a remote-first approach - that is, it is meant to be deployed on the cloud - it accepts HTTP connections and not stdio ones.",
           streamableHttpExample: {
             transport: "StreamableHttp",
             code: `const transport = new StreamableHTTPClientTransport(
@@ -211,19 +210,6 @@ url = "${mcpxUrl}"
               },
             }
           );`,
-          },
-          sseExample: {
-            transport: "SSE",
-            code: `const transport = new SSEClientTransport(new URL(${mcpxUrl}/sse), {
-              eventSourceInit: {
-                fetch: (url, init) => {
-                  const headers = new Headers(init?.headers);
-                  const consumerTag = "my_agent_name";
-                  headers.set("x-lunar-consumer-tag", consumerTag);
-                  return fetch(url, { ...init, headers });
-                },
-              },
-            });`,
           },
           clientSetup: {
             code: `const client = new Client({

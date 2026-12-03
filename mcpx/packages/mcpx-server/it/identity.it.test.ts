@@ -5,7 +5,7 @@ describe("GET /identity when ENABLE_STRICT_PERMISSIONS=true ", () => {
 
   beforeAll(async () => {
     harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
   });
 
   afterAll(async () => {

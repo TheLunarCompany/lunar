@@ -181,7 +181,7 @@ Each entry in `steps` contains:
 - `expectError` – mark the step as passing when the tool throws.
 - `verboseOutput` – per-step verbosity override.
 
-`agent` steps invoke the configured AI agent’s CLI or SDK; `browser` steps reuse a single Playwright-MCP session; `backend` steps open a fresh SSE connection per invocation.
+`agent` steps invoke the configured AI agent’s CLI or SDK; `browser` steps reuse a single Playwright-MCP session; `backend` steps open a fresh Streamable HTTP connection per invocation.
 
 ---
 

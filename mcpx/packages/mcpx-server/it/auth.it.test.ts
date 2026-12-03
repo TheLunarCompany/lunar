@@ -4,11 +4,10 @@ import {
   getMcpxLogger,
   getTestHarness,
   TestHarness,
-  transportTypes,
 } from "./utils.js";
 import { env, resetEnv } from "../src/env.js";
 
-describe.each(transportTypes)("%s Router with auth guard", (transportType) => {
+describe("Router with auth guard", () => {
   const originalEnv = { ...process.env };
   beforeAll(() => {
     process.env["AUTH_KEY"] = "secret123";
@@ -64,7 +63,7 @@ describe.each(transportTypes)("%s Router with auth guard", (transportType) => {
 
       beforeEach(async () => {
         testHarness = makeHarness(extraHeaders);
-        await testHarness.initialize(transportType);
+        await testHarness.initialize();
       });
 
       afterEach(async () => {

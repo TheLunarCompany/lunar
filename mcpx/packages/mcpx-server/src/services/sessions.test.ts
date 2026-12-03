@@ -268,57 +268,6 @@ describe("SessionsManager", () => {
     expect(sentNotifications).toEqual(["healthy"]);
   });
 
-  it("closes a session after consecutive ping failures", async () => {
-    sessionsManager = new SessionsManager(
-      { ...baseConfig, pingIntervalMs: 10, pingMaxConsecutiveTimeouts: 3 },
-      stubBehaviorService(),
-      systemState,
-      noOpLogger,
-      clock,
-      noopSessionStore,
-    );
-    await sessionsManager.initialize();
-
-    const sessionId = "failing-ping-session";
-    const session = createMockSession({
-      ping: async () => {
-        throw new Error("ping failed");
-      },
-    });
-
-    await sessionsManager.addSession(sessionId, session);
-
-    await waitFor(120);
-
-    expect(sessionsManager.getSession(sessionId)).toBeUndefined();
-  });
-
-  it("closes a session after consecutive ping timeouts", async () => {
-    sessionsManager = new SessionsManager(
-      { ...baseConfig, pingIntervalMs: 10, pingMaxConsecutiveTimeouts: 3 },
-      stubBehaviorService(),
-      systemState,
-      noOpLogger,
-      clock,
-      noopSessionStore,
-    );
-    await sessionsManager.initialize();
-
-    const sessionId = "timing-out-session";
-    // The SDK raises McpError(RequestTimeout) when a ping exceeds its timeout.
-    const session = createMockSession({
-      ping: async () => {
-        throw new McpError(ErrorCode.RequestTimeout, "Request timed out");
-      },
-    });
-
-    await sessionsManager.addSession(sessionId, session);
-
-    await waitFor(120);
-
-    expect(sessionsManager.getSession(sessionId)).toBeUndefined();
-  });
-
   it("keeps a session open when the client does not support ping", async () => {
     sessionsManager = new SessionsManager(
       { ...baseConfig, pingIntervalMs: 10, pingMaxConsecutiveTimeouts: 3 },
@@ -338,6 +287,7 @@ describe("SessionsManager", () => {
     });
 
     await sessionsManager.addSession(sessionId, session);
+    openNotificationStream(sessionsManager, sessionId);
 
     await waitFor(120);
 
@@ -365,7 +315,7 @@ describe("SessionsManager", () => {
       },
     });
     await sessionsManager.addSession(sessionId, session);
-
+    openNotificationStream(sessionsManager, sessionId);
     expect(sessionsManager.getSession(sessionId)?.liveness?.pingSupport).toBe(
       "unknown",
     );
@@ -395,6 +345,7 @@ describe("SessionsManager", () => {
     });
 
     await sessionsManager.addSession(sessionId, session);
+    openNotificationStream(sessionsManager, sessionId);
     await waitFor(45);
     expect(pingCount).toBeGreaterThan(0);
 
@@ -426,6 +377,7 @@ describe("SessionsManager", () => {
       },
     });
     await sessionsManager.addSession("shutdown-session", session);
+    openNotificationStream(sessionsManager, "shutdown-session");
     await waitFor(45);
     expect(pingCount).toBeGreaterThan(0);
 
@@ -486,6 +438,7 @@ describe("SessionsManager", () => {
     });
 
     await sessionsManager.addSession(sessionId, session);
+    openNotificationStream(sessionsManager, sessionId);
 
     await waitFor(60);
     expect(sessionsManager.getSessionLiveness(sessionId)?.unresponsive).toBe(
@@ -562,7 +515,6 @@ describe("SessionsManager", () => {
 
     let pingCalls = 0;
     const session = createMockSession({
-      transportType: "streamableHttp",
       ping: async () => {
         pingCalls += 1;
         throw new Error("no channel");
@@ -589,7 +541,6 @@ describe("SessionsManager", () => {
     await sessionsManager.addSession(
       sessionId,
       createMockSession({
-        transportType: "streamableHttp",
         ping: async () => {
           throw new McpError(ErrorCode.RequestTimeout, "Request timed out");
         },
@@ -622,7 +573,6 @@ describe("SessionsManager", () => {
     await sessionsManager.addSession(
       sessionId,
       createMockSession({
-        transportType: "streamableHttp",
         ping: async () => {
           if (answered < 2) {
             answered += 1;
@@ -653,7 +603,6 @@ describe("SessionsManager", () => {
     await sessionsManager.addSession(
       sessionId,
       createMockSession({
-        transportType: "streamableHttp",
         ping: async () => {
           pingCalls += 1;
         },
@@ -691,10 +640,7 @@ describe("SessionsManager", () => {
     await sessionsManager.initialize();
 
     const sessionId = "reconnect-race";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
 
     const staleGeneration = openNotificationStream(sessionsManager, sessionId);
     const currentGeneration = openNotificationStream(
@@ -726,10 +672,7 @@ describe("SessionsManager", () => {
     await sessionsManager.initialize();
 
     const sessionId = "rejected-stream-race";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
 
     const staleGeneration =
       sessionsManager.liveness.beginNotificationStream(sessionId);
@@ -770,10 +713,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "grace-expires";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -812,10 +752,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "no-grace";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -841,10 +778,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "double-close";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -877,10 +811,7 @@ describe("SessionsManager", () => {
     await sessionsManager.initialize();
 
     const sessionId = "stream-reconnects";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const closedGeneration = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -925,10 +856,7 @@ describe("SessionsManager", () => {
     await sessionsManager.initialize();
 
     const sessionId = "activity-resumes";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -963,10 +891,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "late-reconnect";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -1000,10 +925,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "rejected-get";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     // Mirrors handleStreamableGet's rejected-GET branch: begin, never open, close.
     const generation =
       sessionsManager.liveness.beginNotificationStream(sessionId);
@@ -1046,10 +968,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "answered";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation = openNotificationStream(sessionsManager, sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
       sessionId,
@@ -1079,10 +998,7 @@ describe("SessionsManager", () => {
     );
     await sessionsManager.initialize();
     const sessionId = "no-liveness-yet";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     expect(sessionsManager.getSession(sessionId)?.liveness).toBeUndefined();
 
     const generation =
@@ -1111,10 +1027,7 @@ describe("SessionsManager", () => {
     const timersAfterShutdown = liveTimerCount();
 
     const sessionId = "restored-mid-shutdown";
-    await sessionsManager.addSession(
-      sessionId,
-      createMockSession({ transportType: "streamableHttp" }),
-    );
+    await sessionsManager.addSession(sessionId, createMockSession({}));
     const generation =
       sessionsManager.liveness.beginNotificationStream(sessionId);
     sessionsManager.liveness.markNotificationStreamClosed({
@@ -1146,7 +1059,7 @@ describe("SessionsManager", () => {
 
     const result = await sessionsManager.addSession(
       "late",
-      createMockSession({ transportType: "streamableHttp" }),
+      createMockSession({}),
     );
 
     expect(result).toBe("refused-shutting-down");
@@ -1198,10 +1111,7 @@ describe("SessionsManager", () => {
       );
       await sessionsManager.initialize();
       const sessionId = "shutdown-in-grace";
-      await sessionsManager.addSession(
-        sessionId,
-        createMockSession({ transportType: "streamableHttp" }),
-      );
+      await sessionsManager.addSession(sessionId, createMockSession({}));
       const generation = openNotificationStream(sessionsManager, sessionId);
       sessionsManager.liveness.markNotificationStreamClosed({
         sessionId,
@@ -1552,7 +1462,6 @@ function createMockSession(overrides?: {
   ping?: () => Promise<void>;
   consumerTag?: string;
   clientName?: string;
-  transportType?: "sse" | "streamableHttp";
 }): McpxSession {
   // Route the test ping through server.request(), which liveness calls.
   const pingImpl = overrides?.ping ?? (async () => {});
@@ -1571,10 +1480,7 @@ function createMockSession(overrides?: {
     ? { name: overrides.clientName }
     : {};
   const session: McpxSession = {
-    transport: {
-      type: overrides?.transportType ?? "sse",
-      transport: mockTransport,
-    } as unknown as McpxSession["transport"],
+    transport: mockTransport as unknown as McpxSession["transport"],
     consumerConfig: undefined,
     metadata: {
       clientId: "test-client",

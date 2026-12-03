@@ -135,7 +135,7 @@ export class SessionsManager {
   }
 
   // Best-effort: a streamable client receives this only while its GET stream is
-  // open (replay buffer backstops brief drops), and must re-list to apply it.
+  // open, and must re-list to apply it.
   async broadcastListChanged(kind: CapabilityKind): Promise<void> {
     const sessions = this.getAllSessions();
     const { send } = CAPABILITY_BROADCASTS[kind];
@@ -279,7 +279,7 @@ export class SessionsManager {
       });
     });
 
-    await session.transport.transport.close().catch((error) => {
+    await session.transport.close().catch((error) => {
       this.logger.debug("Failed to close transport", {
         sessionId,
         error: loggableError(error),

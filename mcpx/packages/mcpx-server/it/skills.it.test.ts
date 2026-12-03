@@ -28,7 +28,7 @@ describe("Skills endpoints", () => {
     harness = getTestHarness({
       targetServers: [],
     });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     harness.services.skills.store.applyPersonalSkills({ skills: [seedSkill] });
   }, 15_000);
 

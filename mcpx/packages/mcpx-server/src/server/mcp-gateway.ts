@@ -1,4 +1,3 @@
-import { makeError, stableStringify } from "@aigw/core/data";
 import { loggableError } from "@aigw/core/logging";
 import { measureNonFailable } from "@aigw/core/time";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -21,11 +20,7 @@ import { env } from "../env.js";
 import { AuditLogEvent } from "../model/audit-log-type.js";
 import { Services } from "../services/services.js";
 import { TokenExpiredError } from "../errors.js";
-import {
-  McpxSession,
-  ToolCallCacheEntry,
-  ToolCallResultUnion,
-} from "../model/sessions.js";
+import { ToolCallResultUnion } from "../model/sessions.js";
 import { enabledCapabilityKinds } from "../services/capability-registry.js";
 import {
   ActiveCapability,
@@ -268,31 +263,13 @@ export async function getServer(
       const clientName = session?.metadata.clientInfo.name;
 
       try {
-        const cached = getCachedToolCallEntry({
+        return await executeToolCall({
           services,
-          session,
-          request,
-        });
-        switch (cached?.status) {
-          case "resolved":
-            return cached.result;
-          case "rejected":
-            throw cached.error;
-          case "pending":
-            return await cached.promise;
-          case undefined:
-            break;
-        }
-
-        return await createAndAwaitToolCallEntry({
-          services,
-          session,
           sessionId,
           request,
           clientName,
           consumerTag,
           authorization: session?.metadata.authorization,
-          logger,
         });
       } finally {
         keepaliveStopper();
@@ -635,201 +612,6 @@ function makeUnavailableError(
       throw new Error(`Unhandled reason: ${String(_exhaustive)}`);
     }
   }
-}
-
-function isToolCallCacheable(options: {
-  services: Services;
-  session: McpxSession | undefined;
-  request: CallToolRequest;
-}): boolean {
-  const { services, session, request } = options;
-  return (
-    services.behaviorService.get(BehaviorSetting.ENABLE_TOOL_CALL_CACHE) &&
-    session !== undefined &&
-    hasExplicitCorrelationKey(request)
-  );
-}
-
-function getCachedToolCallEntry(options: {
-  services: Services;
-  session: McpxSession | undefined;
-  request: CallToolRequest;
-}): ToolCallCacheEntry | undefined {
-  const { session, request } = options;
-  if (!session || !isToolCallCacheable(options)) {
-    return undefined;
-  }
-
-  const cache = getSessionCache(session);
-  pruneExpiredCacheEntries(cache);
-
-  const cacheKey = buildToolCallCacheKey(request);
-  return cache.get(cacheKey);
-}
-
-async function createAndAwaitToolCallEntry(options: {
-  services: Services;
-  session: McpxSession | undefined;
-  sessionId: string | undefined;
-  request: CallToolRequest;
-  clientName: string | undefined;
-  consumerTag: string | undefined;
-  authorization: string | undefined;
-  logger: Logger;
-}): Promise<ToolCallResultUnion> {
-  const {
-    services,
-    session,
-    sessionId,
-    request,
-    clientName,
-    consumerTag,
-    authorization,
-    logger,
-  } = options;
-  // Cache disabled, no session, or no correlation key → skip the cache entirely.
-  if (
-    !sessionId ||
-    !session ||
-    !isToolCallCacheable({ services, session, request })
-  ) {
-    return executeToolCall({
-      services,
-      sessionId,
-      request,
-      clientName,
-      consumerTag,
-      authorization,
-    });
-  }
-
-  const cache = getSessionCache(session);
-  pruneExpiredCacheEntries(cache);
-
-  const cacheKey = buildToolCallCacheKey(request);
-  const existing = cache.get(cacheKey);
-  if (existing) {
-    if (existing.status === "resolved") {
-      return existing.result;
-    }
-    if (existing.status === "rejected") {
-      throw existing.error;
-    }
-    return existing.promise;
-  }
-
-  const expiresAt = Date.now() + env.TOOL_CALL_CACHE_TTL_MS;
-  const promise = executeToolCall({
-    services,
-    sessionId,
-    request,
-    clientName,
-    consumerTag,
-    authorization,
-  })
-    .then((result) => {
-      cache.set(cacheKey, {
-        status: "resolved",
-        result,
-        expiresAt: Date.now() + env.TOOL_CALL_CACHE_TTL_MS,
-      });
-      enforceCacheLimit(cache, env.TOOL_CALL_CACHE_MAX_ENTRIES, logger);
-      return result;
-    })
-    .catch((error) => {
-      const normalizedError = makeError(error);
-      cache.set(cacheKey, {
-        status: "rejected",
-        error: normalizedError,
-        expiresAt: Date.now() + env.TOOL_CALL_CACHE_TTL_MS,
-      });
-      enforceCacheLimit(cache, env.TOOL_CALL_CACHE_MAX_ENTRIES, logger);
-      logger.debug("Tool call failed", { cacheKey, error: normalizedError });
-      throw normalizedError;
-    });
-
-  cache.set(cacheKey, {
-    status: "pending",
-    promise,
-    expiresAt,
-  });
-  enforceCacheLimit(cache, env.TOOL_CALL_CACHE_MAX_ENTRIES, logger);
-
-  return promise;
-}
-
-function getSessionCache(session: {
-  toolCallCache?: Map<string, ToolCallCacheEntry>;
-}): Map<string, ToolCallCacheEntry> {
-  if (!session.toolCallCache) {
-    session.toolCallCache = new Map();
-  }
-  return session.toolCallCache;
-}
-
-export function pruneExpiredCacheEntries(
-  cache: Map<string, ToolCallCacheEntry>,
-): void {
-  const now = Date.now();
-  for (const [key, entry] of cache.entries()) {
-    if (entry.expiresAt <= now) {
-      cache.delete(key);
-    }
-  }
-}
-
-export function enforceCacheLimit(
-  cache: Map<string, ToolCallCacheEntry>,
-  maxEntries: number,
-  logger?: Logger,
-): void {
-  if (maxEntries <= 0 || cache.size <= maxEntries) {
-    return;
-  }
-
-  const evict = (predicate: (entry: ToolCallCacheEntry) => boolean): void => {
-    for (const [key, entry] of cache.entries()) {
-      if (!predicate(entry)) {
-        continue;
-      }
-      cache.delete(key);
-      if (cache.size <= maxEntries) {
-        return;
-      }
-    }
-  };
-
-  // Never evict pending entries: a duplicate request sharing the correlation
-  // key would otherwise miss the cache and fire a second upstream call,
-  // which is exactly what the cache is supposed to prevent. If the cap is
-  // saturated by in-flight calls, we let it briefly exceed maxEntries.
-  evict((entry) => entry.status !== "pending");
-
-  if (cache.size > maxEntries) {
-    logger?.debug("Tool call cache exceeds limit (in-flight entries)", {
-      size: cache.size,
-      maxEntries,
-    });
-  }
-}
-
-export function buildToolCallCacheKey(request: CallToolRequest): string {
-  const explicitKey = extractCallCorrelationKey(request);
-  return [
-    `progressToken:${typeof explicitKey}:${String(explicitKey)}`,
-    `toolName:${request.params.name}`,
-    `arguments:${stableStringify(request.params.arguments)}`,
-  ].join("|");
-}
-
-function extractCallCorrelationKey(
-  request: CallToolRequest,
-): string | number | undefined {
-  return getProgressToken(request);
-}
-
-function hasExplicitCorrelationKey(request: CallToolRequest): boolean {
-  return extractCallCorrelationKey(request) !== undefined;
 }
 
 function isProtocolVersionAtLeast(

@@ -82,7 +82,7 @@ describe("a 429 on the stored-token connect of an OAuth server", () => {
     const before = getTestHarness({ targetServers: [targetServer] });
     before.mockHubServer.setCatalogPayload(catalogPayload);
     holder.harnesses.push(before);
-    await before.initialize("StreamableHTTP");
+    await before.initialize();
     await logIn({
       harness: before,
       serverName: SERVER_NAME,
@@ -99,7 +99,7 @@ describe("a 429 on the stored-token connect of an OAuth server", () => {
     after.mockHubServer.setCatalogPayload(catalogPayload);
     holder.harnesses.push(after);
     after.mockHubServer.seedOAuthTokens(storedTokens);
-    await after.initialize("StreamableHTTP");
+    await after.initialize();
 
     const state = await readServerStateType(SERVER_NAME);
     expect(state).toBe("pending-auth");

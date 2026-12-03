@@ -60,13 +60,6 @@ export const CustomInstructions: React.FC = () => {
       </div>
 
       <div>
-        <p className="font-semibold mb-2">
-          {customConfig.sseExample.transport} Example
-        </p>
-        <CopyableCodeBlock code={customConfig.sseExample.code} />
-      </div>
-
-      <div>
         <p className="font-semibold mb-2">Client Setup</p>
         <CopyableCodeBlock code={customConfig.clientSetup.code} />
       </div>

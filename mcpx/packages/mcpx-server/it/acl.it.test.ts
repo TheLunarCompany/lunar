@@ -1,13 +1,9 @@
 import { ToolGroup } from "../src/model/config/permissions.js";
-import {
-  buildConfig,
-  getTestHarness,
-  TestHarness,
-  transportTypes,
-} from "./utils.js";
+import { buildConfig, getTestHarness, TestHarness } from "./utils.js";
 import { Permissions } from "@mcpx/shared-model";
+import { describe, expect, it } from "@jest/globals";
 
-describe.each(transportTypes)("ACL over %s Router", (transportType) => {
+describe("ACL over Router", () => {
   const toolGroups: ToolGroup[] = [
     { name: "admin", services: { "calculator-service": ["powerOfTwo"] } },
     { name: "read-only", services: { "echo-service": ["echo"] } },
@@ -112,7 +108,7 @@ describe.each(transportTypes)("ACL over %s Router", (transportType) => {
           config,
           clientConnectExtraHeaders: headers,
         });
-        await testHarness.initialize(transportType);
+        await testHarness.initialize();
       });
 
       afterAll(async () => {
@@ -193,7 +189,7 @@ describe.each(transportTypes)("ACL over %s Router", (transportType) => {
         config,
         clientConnectExtraHeaders: {}, // no x-lunar-consumer-tag
       });
-      await testHarness.initialize(transportType);
+      await testHarness.initialize();
     });
 
     afterAll(async () => {

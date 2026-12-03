@@ -24,7 +24,7 @@ describe("Control Plane App Config", () => {
   let initialConfig: Config;
 
   beforeAll(async () => {
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     initialConfig = harness.services.config.getConfig();
   });
 

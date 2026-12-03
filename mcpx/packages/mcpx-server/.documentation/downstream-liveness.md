@@ -2,7 +2,7 @@
 
 ## TLDR
 
-MCPX decides a connected client (Claude Desktop, Cursor, Claude Code, etc.) is unresponsive or gone via `SessionLivenessManager`, mirroring the upstream-liveness design (see `upstream-liveness.md`) on the opposite side of the proxy. SSE sessions always get a ping loop (their stream is permanently open). streamableHttp sessions also get one — not gated by any client-version detection or kill-switch — because a server-initiated ping can only reach the client while its standalone GET/notification stream is open; the tick skips (without counting a miss) whenever that stream isn't open, and resumes once it is. AIGW-126: before this, ping support for streamableHttp was gated on a whitelist of `mcp-remote` versions. The pinned version we told users to install (`mcp-remote@0.1.36`) reports itself on the wire as `0.1.35` — confirmed by running the published package — so it, and every other mcp-remote version, failed the gate. With no ping loop, the only liveness signal left was the notification stream's `close` event, which fires on routine stream severs, not just real disconnects, and nothing could clear it. MCPX never closes a streamableHttp session on a guess: a dropped notification stream only flags the session `unresponsive` after a grace period, and missed pings reap a streamable session only if it has answered a ping before.
+MCPX decides a connected client (Claude Desktop, Cursor, Claude Code, etc.) is unresponsive or gone via `SessionLivenessManager`, mirroring the upstream-liveness design (see `upstream-liveness.md`) on the opposite side of the proxy. Every session gets a ping loop — not gated by any client-version detection or kill-switch — because a server-initiated ping can only reach the client while its standalone GET/notification stream is open; the tick skips (without counting a miss) whenever that stream isn't open, and resumes once it is. AIGW-126: before this, ping support for streamableHttp was gated on a whitelist of `mcp-remote` versions. The pinned version we told users to install (`mcp-remote@0.1.36`) reports itself on the wire as `0.1.35` — confirmed by running the published package — so it, and every other mcp-remote version, failed the gate. With no ping loop, the only liveness signal left was the notification stream's `close` event, which fires on routine stream severs, not just real disconnects, and nothing could clear it. MCPX never closes a streamableHttp session on a guess: a dropped notification stream only flags the session `unresponsive` after a grace period, and missed pings reap a streamable session only if it has answered a ping before.
 
 ## Knobs
 
@@ -33,7 +33,7 @@ ping tick ──► canDeliverPing (stream is open)? ──► no  ──► ski
                                                           │ method-not-found/     ─► markPingUnsupported ─► stop pinging, connected
                                                           │ invalid-shape
                                                           │ other error           ─► consecutiveMisses += 1, unresponsive = true
-consecutiveMisses reaches threshold ─► closeSession(PingTimeout) only if SSE, or the client has answered a ping before
+consecutiveMisses reaches threshold ─► closeSession(PingTimeout) only if the client has answered a ping before
 inbound POST/GET activity, or ping success ─► touchSession ─► connected
 ```
 

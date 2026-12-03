@@ -1,11 +1,11 @@
-import { getTestHarness, transportTypes } from "./utils.js";
+import { getTestHarness } from "./utils.js";
 
-describe.each(transportTypes)("%s Router", (transportType) => {
+describe("Router", () => {
   const testHarness = getTestHarness();
   const client = testHarness.client;
 
   beforeAll(async () => {
-    await testHarness.initialize(transportType);
+    await testHarness.initialize();
   });
 
   afterAll(async () => {

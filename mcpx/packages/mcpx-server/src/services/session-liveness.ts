@@ -93,25 +93,18 @@ export class SessionLivenessManager {
     if (!session) {
       return undefined;
     }
-    session.liveness ??= this.createLiveness(session, (): void => {});
+    session.liveness ??= this.createLiveness((): void => {});
     return session.liveness;
   }
 
-  private createLiveness(
-    session: McpxSession,
-    stopPing: () => void,
-  ): SessionLiveness {
+  private createLiveness(stopPing: () => void): SessionLiveness {
     return {
       lastSeenAt: this._clock.now().getTime(),
       unresponsive: false,
       consecutiveMisses: 0,
       pingSupport: "unknown",
       stopPing,
-      // SSE's stream is permanently open; generation 0 is reserved for it.
-      notificationStream:
-        session.transport.type === "sse"
-          ? { _type: "open", generation: 0 }
-          : { _type: "none" },
+      notificationStream: { _type: "none" },
     };
   }
 
@@ -370,7 +363,7 @@ export class SessionLivenessManager {
       session.metadata,
       options,
     );
-    session.liveness = this.createLiveness(session, stopPing);
+    session.liveness = this.createLiveness(stopPing);
     return;
   }
 
@@ -567,15 +560,11 @@ function leaveReconnecting(liveness: SessionLiveness): void {
   liveness.notificationStream = { _type: "none" };
 }
 
-// SSE's stream is permanently open, so its misses are real signals. A
 // streamableHttp client that never answered a ping may simply not handle it
 // (hang instead of rejecting), so only one that answered before is reaped
 // when it goes silent. Everything else relies on DELETE and the idle TTL.
 function canReapOnMissedPings(session: McpxSession): boolean {
-  return (
-    session.transport.type === "sse" ||
-    session.liveness?.pingSupport === "answered"
-  );
+  return session.liveness?.pingSupport === "answered";
 }
 
 // Reachable but no working ping (method-not-found or invalid result shape),

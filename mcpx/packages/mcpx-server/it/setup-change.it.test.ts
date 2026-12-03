@@ -19,7 +19,7 @@ describe("Setup Change on Target Server Changes", () => {
     const port = await reserveFreePort();
     baseUrl = `http://localhost:${port}`;
     harness = getTestHarness({ mcpxPort: port });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     // Use space identity (non-strict) to allow adding servers not in catalog
     harness.emitIdentity({ entityType: "space" });
   });

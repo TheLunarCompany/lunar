@@ -226,13 +226,13 @@ function parseBoolean(value: unknown, field: string): boolean {
   throw new Error(`${field} must be a boolean when provided`);
 }
 
-function parseTransport(value: unknown): 'sse' | 'http' | 'stdio' | undefined {
+function parseTransport(value: unknown): 'http' | 'stdio' | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') {
     throw new Error('scenario.aiAgent.transport must be a string when provided');
   }
-  if (value !== 'sse' && value !== 'http' && value !== 'stdio') {
-    throw new Error('scenario.aiAgent.transport must be one of "sse", "http", or "stdio"');
+  if (value !== 'http' && value !== 'stdio') {
+    throw new Error('scenario.aiAgent.transport must be "http" or "stdio"');
   }
   return value;
 }

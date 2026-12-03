@@ -1,9 +1,10 @@
 // src/runSingleStep.ts
 import type { Step } from './types';
 import { extractText } from './utils';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { AiAgentController, ToolCallableAgentController } from './aiAgents/types';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 function isToolCallableAgent(
   controller?: AiAgentController
@@ -28,7 +29,7 @@ export async function runSingleStep(
   step: Step,
   baseUrl: string,
   sharedClient?: Client,
-  sharedTransport?: SSEClientTransport,
+  sharedTransport?: Transport,
   scenarioDefaultVerbose = false,
   agentController?: AiAgentController
 ): Promise<string> {
@@ -60,7 +61,7 @@ export async function runSingleStep(
   }
 
   let client: Client;
-  let transport: SSEClientTransport;
+  let transport: Transport;
   if (step.kind === 'browser') {
     // Reuse the pre-connected client/transport
     if (!sharedClient || !sharedTransport) {
@@ -69,10 +70,10 @@ export async function runSingleStep(
     client = sharedClient;
     transport = sharedTransport;
   } else {
-    // backend: create a fresh transport for /sse each time
-    const url = `${baseUrl}/sse`;
+    // backend: create a fresh transport for /mcp each time
+    const url = `${baseUrl}/mcp`;
     console.log(`   → Connecting to MCP server at ${url}`);
-    transport = new SSEClientTransport(new URL(url));
+    transport = new StreamableHTTPClientTransport(new URL(url));
     client = new Client({ name: 'e2e-test', version: '1.0.0' });
     await client.connect(transport);
   }

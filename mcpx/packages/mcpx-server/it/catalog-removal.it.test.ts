@@ -39,7 +39,7 @@ async function boot(nonStrict: boolean): Promise<TestHarness> {
     catalogItems: stdioCatalogItems,
   });
   harnesses.push(harness);
-  await harness.initialize("StreamableHTTP");
+  await harness.initialize();
   harness.services.catalogManager.setAdminStrictnessOverride(nonStrict);
   await harness.services.setupManager.applySetup(staleSetup);
   return harness;

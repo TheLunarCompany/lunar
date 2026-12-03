@@ -111,7 +111,7 @@ export async function setupMcpxContainer(
     },
   });
 
-  // 3) Wait until MCPX logs indicate the HTTP & SSE servers are really listening.
+  // 3) Wait until MCPX logs indicate the HTTP servers are really listening.
   //    I look for the exact log line:
   //      "MCPX server started on port 9000"
   //    because that only appears when the internal server is fully up.

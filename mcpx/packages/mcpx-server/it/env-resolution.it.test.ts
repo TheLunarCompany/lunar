@@ -81,7 +81,7 @@ describe("fromEnv Resolution (STDIO_INHERIT_PROCESS_ENV=false)", () => {
     });
 
     beforeAll(async () => {
-      await testHarness.initialize("StreamableHTTP");
+      await testHarness.initialize();
     });
 
     afterAll(async () => {
@@ -118,7 +118,7 @@ describe("fromEnv Resolution (STDIO_INHERIT_PROCESS_ENV=false)", () => {
     });
 
     beforeAll(async () => {
-      await testHarness.initialize("StreamableHTTP");
+      await testHarness.initialize();
     });
 
     afterAll(async () => {
@@ -182,7 +182,7 @@ describe("process.env inheritance (STDIO_INHERIT_PROCESS_ENV=true)", () => {
   });
 
   beforeAll(async () => {
-    await testHarness.initialize("StreamableHTTP");
+    await testHarness.initialize();
   });
 
   afterAll(async () => {

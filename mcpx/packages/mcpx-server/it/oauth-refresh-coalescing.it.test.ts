@@ -32,7 +32,6 @@ async function waitFor(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Distinct arguments per call so the tool-call cache cannot answer for the upstream.
 async function callToolConcurrently(props: {
   harness: TestHarness;
   round: number;
@@ -97,7 +96,7 @@ describe.each([
         },
       ],
     });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     await logIn({ harness, serverName: SERVER_NAME });
     holder.harness = harness;
     holder.oauthServers = oauthServers;

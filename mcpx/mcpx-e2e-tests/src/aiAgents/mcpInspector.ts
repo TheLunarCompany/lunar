@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const DEFAULT_COMMAND = 'npx';
 const DEFAULT_PACKAGE = '@modelcontextprotocol/inspector@0.16.8';
-const DEFAULT_TARGET = 'http://localhost:9000/sse';
+const DEFAULT_TARGET = 'http://localhost:9000/mcp';
 const DEFAULT_METHOD = 'tools/list';
 const DEFAULT_LOOP_DELAY_SEC = 5;
 const DEFAULT_TIMEOUT_SEC = 120;

@@ -81,7 +81,7 @@ describe("Target Server States - pending-input", () => {
     process.env["STDIO_INHERIT_PROCESS_ENV"] = "false";
     resetEnv();
 
-    await testHarness.initialize("StreamableHTTP");
+    await testHarness.initialize();
 
     // Include all server names that will be used in tests
     // Note: strict mode is enabled by default (mock hub sends user/member identity)

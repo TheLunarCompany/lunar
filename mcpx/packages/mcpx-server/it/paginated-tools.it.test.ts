@@ -2,7 +2,7 @@ import { CatalogMCPServerItem } from "@mcpx/shared-model";
 import { v7 as uuidv7 } from "uuid";
 import { TargetServer } from "../src/model/target-servers.js";
 import { TESTKIT_SERVER_PAGINATED } from "../src/testkit/root.js";
-import { getTestHarness, transportTypes } from "./utils.js";
+import { getTestHarness } from "./utils.js";
 
 // The testkit upstream serves 101 tools in pages of 50, 50 and 1.
 const paginatedTargetServer: TargetServer = {
@@ -24,7 +24,7 @@ const paginatedCatalogItem: CatalogMCPServerItem = {
   },
 };
 
-describe.each(transportTypes)("%s paginated upstream", (transportType) => {
+describe("paginated upstream", () => {
   const testHarness = getTestHarness({
     targetServers: [paginatedTargetServer],
     catalogItems: [paginatedCatalogItem],
@@ -32,7 +32,7 @@ describe.each(transportTypes)("%s paginated upstream", (transportType) => {
   const client = testHarness.client;
 
   beforeAll(async () => {
-    await testHarness.initialize(transportType);
+    await testHarness.initialize();
   });
 
   afterAll(async () => {

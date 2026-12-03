@@ -6,7 +6,6 @@ import {
   TelemetryLogger,
 } from "@aigw/core/logging";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
@@ -167,12 +166,6 @@ export function catalogItemsToPayload(
     items: items.map((item) => ({ server: item })),
   };
 }
-type TransportType = "SSE" | "StreamableHTTP";
-
-export const transportTypes: TransportType[] = [
-  "SSE",
-  "StreamableHTTP",
-] as const;
 
 export class TestHarness {
   public clientConnectError?: Error | undefined;
@@ -212,7 +205,7 @@ export class TestHarness {
     this.mockHubServer.emitToClient(socketId!, "set-catalog", envelope);
   }
 
-  async initialize(transportType: TransportType): Promise<void> {
+  async initialize(): Promise<void> {
     // Start mock Hub server first
     await this.mockHubServer.waitForListening();
 
@@ -263,7 +256,7 @@ export class TestHarness {
       this.server.listen(this.mcpxPort);
     });
 
-    const transport = this.buildTransport(transportType);
+    const transport = this.buildTransport();
 
     await this.client
       .connect(transport)
@@ -300,29 +293,15 @@ export class TestHarness {
     this.loggers = [];
   }
 
-  private buildTransport(transportType: TransportType): Transport {
-    switch (transportType) {
-      case "SSE":
-        return new SSEClientTransport(
-          new URL(`http://localhost:${this.mcpxPort}/sse`),
-          {
-            requestInit: {
-              headers: this.clientConnectExtraHeaders,
-            },
-          },
-        );
-      case "StreamableHTTP":
-        return new StreamableHTTPClientTransport(
-          new URL(`http://localhost:${this.mcpxPort}/mcp`),
-          {
-            requestInit: {
-              headers: this.clientConnectExtraHeaders,
-            },
-          },
-        );
-      default:
-        throw new Error(`Unknown transport type: ${transportType}`);
-    }
+  private buildTransport(): Transport {
+    return new StreamableHTTPClientTransport(
+      new URL(`http://localhost:${this.mcpxPort}/mcp`),
+      {
+        requestInit: {
+          headers: this.clientConnectExtraHeaders,
+        },
+      },
+    );
   }
 }
 

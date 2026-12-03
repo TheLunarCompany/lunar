@@ -8,7 +8,7 @@ describe("Admin Endpoints when permissions enabled", () => {
     process.env["STRICTNESS_REQUIRED"] = "true";
     resetEnv();
     harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
   });
 
   afterAll(async () => {
@@ -188,7 +188,7 @@ describe("when permissions are disabled", () => {
     process.env["STRICTNESS_REQUIRED"] = "false";
     resetEnv();
     harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
   });
 
   afterAll(async () => {

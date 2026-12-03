@@ -44,7 +44,7 @@ describe("set-catalog integration test", () => {
       resetEnv();
 
       harness = getTestHarness();
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
     });
 
     afterAll(async () => {
@@ -72,7 +72,7 @@ describe("set-catalog integration test", () => {
       process.env["STRICTNESS_REQUIRED"] = "true";
       resetEnv();
       harness = getTestHarness();
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
     });
 
     afterAll(async () => {
@@ -115,7 +115,7 @@ describe("set-catalog integration test", () => {
     const harness = getTestHarness();
 
     beforeAll(async () => {
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
     });
 
     afterAll(async () => {
@@ -259,7 +259,7 @@ describe("set-catalog integration test", () => {
       });
 
       beforeAll(async () => {
-        await harness.initialize("StreamableHTTP");
+        await harness.initialize();
         // Sandbox analysis bypasses catalog strictness.
         harness.emitIdentity({
           entityType: "space",
@@ -303,7 +303,7 @@ describe("set-catalog integration test", () => {
       });
 
       beforeAll(async () => {
-        await harness.initialize("StreamableHTTP");
+        await harness.initialize();
         // Note: strict mode is default (mock hub sends user/member identity)
       });
 
@@ -336,7 +336,7 @@ describe("set-catalog integration test", () => {
     const visibilityHarness = getTestHarness();
 
     beforeAll(async () => {
-      await visibilityHarness.initialize("StreamableHTTP");
+      await visibilityHarness.initialize();
     });
 
     afterAll(async () => {

@@ -4,10 +4,11 @@ import {
   Tool,
 } from "@anthropic-ai/sdk/resources/messages/messages.mjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import dotenv from "dotenv";
 import readline from "readline/promises";
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
 
 dotenv.config();
 
@@ -47,7 +48,7 @@ class MCPClient {
   }
 
   async connectToServer() {
-    this.transport = new SSEClientTransport(new URL(`${MCPX_HOST}/sse`));
+    this.transport = new StreamableHTTPClientTransport(new URL(`${MCPX_HOST}/mcp`));
     await this.mcp.connect(this.transport);
 
     const { tools } = await this.mcp.listTools();

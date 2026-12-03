@@ -86,7 +86,7 @@ export interface GeminiCliAgentRequirement extends AiAgentRequirementBase<'gemin
   /** MCP server URL (defaults to http://127.0.0.1:9000/mcp). */
   url?: string;
   /** Transport to register the server with (defaults to 'http'). */
-  transport?: 'sse' | 'http' | 'stdio';
+  transport?: 'http' | 'stdio';
   /** Headers to attach when registering the server. */
   headers?: Record<string, string>;
   /** Scope to use when modifying settings (defaults to 'project'). */
@@ -98,12 +98,12 @@ export interface McpInspectorAgentRequirement extends AiAgentRequirementBase<'mc
   command?: string;
   /** Custom argument list supplied to the command. */
   args?: string[];
-  /** Target MCP server (URL or command). Defaults to http://localhost:9000/sse. */
+  /** Target MCP server (URL or command). Defaults to http://localhost:9000/mcp. */
   target?: string;
   /** CLI method to execute. Defaults to "tools/list". */
   method?: string;
   /** Transport passed to the CLI. */
-  transport?: 'sse' | 'http' | 'stdio';
+  transport?: 'http' | 'stdio';
   /** Optional headers forwarded to the MCP server. */
   headers?: Record<string, string>;
   /** Seconds to wait between CLI polling invocations. Defaults to 5. */

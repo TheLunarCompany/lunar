@@ -28,7 +28,7 @@ interface LateResponse {
 // would otherwise stay open.
 async function sendLate(props: {
   method: "GET" | "POST";
-  path: "/mcp" | "/sse";
+  path: "/mcp";
   sessionId?: string;
   body?: unknown;
 }): Promise<LateResponse> {
@@ -84,7 +84,7 @@ describe("Downstream sessions once MCPX shutdown starts", () => {
   }> {
     const harness = getTestHarness({ targetServers: [], catalogItems: [] });
     holder.harness = harness;
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     const transport = harness.client.transport as StreamableHTTPClientTransport;
     const sessionId = transport.sessionId;
     if (!sessionId) {
@@ -174,14 +174,6 @@ describe("Downstream sessions once MCPX shutdown starts", () => {
 
     expect(res.status).toBe(503);
     expect(res.sessionIdHeader).toBeNull();
-  });
-
-  it("refuses an SSE connect", async () => {
-    await connectThenShutDown();
-
-    const res = await sendLate({ method: "GET", path: "/sse" });
-
-    expect(res.status).toBe(503);
   });
 
   it("refuses a restore that was in flight when shutdown started", async () => {

@@ -4,7 +4,6 @@ import path from 'path';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { GeminiCliAgentRequirement } from '../types';
 import { AgentPreparationResult, AgentToolCallOptions, ToolCallableAgentController } from './types';
@@ -17,7 +16,7 @@ interface GeminiCliState {
   packageArgs: string[];
   serverName: string;
   url: string;
-  transport: 'sse' | 'http' | 'stdio';
+  transport: 'http' | 'stdio';
   headers: Record<string, string>;
   scope: 'project' | 'user';
   configPath: string;
@@ -212,17 +211,10 @@ export class GeminiCliController implements ToolCallableAgentController {
     return '';
   }
 
-  private createTransport(): StreamableHTTPClientTransport | SSEClientTransport {
+  private createTransport(): StreamableHTTPClientTransport {
     const endpoint = new URL(this.state.url);
     const headers = this.state.headers;
-
-    if (this.state.transport === 'http') {
-      return new StreamableHTTPClientTransport(endpoint, {
-        requestInit: { headers },
-      });
-    }
-
-    return new SSEClientTransport(endpoint, {
+    return new StreamableHTTPClientTransport(endpoint, {
       requestInit: { headers },
     });
   }

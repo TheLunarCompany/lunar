@@ -6,7 +6,6 @@ import {
   getTestHarness,
   MCPX_BASE_URL,
   TestHarness,
-  transportTypes,
 } from "./utils.js";
 import {
   MockOAuthServers,
@@ -83,7 +82,7 @@ describe.each([
           },
         ],
       });
-      await harness.initialize("StreamableHTTP");
+      await harness.initialize();
 
       const initiation = await fetch(
         `${MCPX_BASE_URL}/auth/initiate/${serverName}`,
@@ -157,7 +156,7 @@ describe("GET /oauth/callback opened directly", () => {
 
   beforeAll(async () => {
     harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
   });
 
   afterAll(async () => {
@@ -222,7 +221,7 @@ async function getServerStatus(): Promise<{
 
 // These tests are still not perfect as the OAuth mock MCP server is not really playing
 // by-the-book as far as OAuth flows go.
-describe.each(transportTypes)("OAuth flow over %s", (transportType) => {
+describe("OAuth flow over", () => {
   let testHarness: TestHarness;
 
   beforeEach(async () => {
@@ -234,7 +233,7 @@ describe.each(transportTypes)("OAuth flow over %s", (transportType) => {
       targetServers: allTargetServers,
       catalogItems: allCatalogItems,
     });
-    await testHarness.initialize(transportType);
+    await testHarness.initialize();
 
     // Note: OAuth target server is added during test execution to trigger OAuth flow
   });

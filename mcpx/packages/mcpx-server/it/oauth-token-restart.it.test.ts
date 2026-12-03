@@ -99,7 +99,7 @@ describe("OAuth tokens of a static-OAuth catalog item across an MCPX restart", (
 
     const before = startMcpx({ targetServer, catalogPayload });
     holder.harnesses.push(before);
-    await before.initialize("StreamableHTTP");
+    await before.initialize();
     await logIn({
       harness: before,
       serverName: SERVER_NAME,
@@ -114,7 +114,7 @@ describe("OAuth tokens of a static-OAuth catalog item across an MCPX restart", (
     const after = startMcpx({ targetServer, catalogPayload });
     holder.harnesses.push(after);
     after.mockHubServer.seedOAuthTokens(storedTokens);
-    await after.initialize("StreamableHTTP");
+    await after.initialize();
 
     expect(await readServerStateType(SERVER_NAME)).toBe("connected");
     const result = await after.client.callTool({

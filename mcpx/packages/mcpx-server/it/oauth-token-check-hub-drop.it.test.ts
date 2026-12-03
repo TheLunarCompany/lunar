@@ -115,7 +115,7 @@ describe("A server that connects while the Hub is away", () => {
       targetServers: [],
     });
     holder.harnesses.push(harness);
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     return {
       harness,
       targetServer: {
@@ -150,7 +150,7 @@ describe("A server that connects while the Hub is away", () => {
       targetServers: [targetServer],
     });
     holder.harnesses.push(before);
-    await before.initialize("StreamableHTTP");
+    await before.initialize();
     await logIn({ harness: before, serverName: SERVER_NAME });
     await waitForState(before, "connected");
     const storedTokens = before.mockHubServer.getOAuthTokens();
@@ -164,7 +164,7 @@ describe("A server that connects while the Hub is away", () => {
     });
     holder.harnesses.push(harness);
     harness.mockHubServer.seedOAuthTokens(storedTokens);
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     return { harness, targetServer, oauthServers };
   }
 

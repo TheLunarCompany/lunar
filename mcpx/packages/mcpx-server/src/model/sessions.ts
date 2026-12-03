@@ -1,4 +1,3 @@
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { ConsumerConfig } from "@mcpx/shared-model";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -70,34 +69,14 @@ export interface SessionLiveness {
 }
 
 export interface McpxSession {
-  transport:
-    | { type: "sse"; transport: SSEServerTransport }
-    | { type: "streamableHttp"; transport: StreamableHTTPServerTransport };
+  transport: StreamableHTTPServerTransport;
   server: Server;
   consumerConfig: ConsumerConfig | undefined | null; // undefined if not searched yet, null if not found
   metadata: McpxSessionMetadata;
-  toolCallCache?: Map<string, ToolCallCacheEntry>;
   liveness?: SessionLiveness;
 }
 
 export type ToolCallResultUnion = CallToolResult | CompatibilityCallToolResult;
-
-export type ToolCallCacheEntry =
-  | {
-      status: "pending";
-      promise: Promise<ToolCallResultUnion>;
-      expiresAt: number;
-    }
-  | {
-      status: "resolved";
-      result: ToolCallResultUnion;
-      expiresAt: number;
-    }
-  | {
-      status: "rejected";
-      error: Error;
-      expiresAt: number;
-    };
 
 export interface SessionLivenessInfo {
   lastSeenAt: number;

@@ -3,9 +3,9 @@ import { withAsyncPolling } from "@aigw/core/time";
 import fs from "fs";
 import path from "path";
 import { env, resetEnv } from "../src/env.js";
-import { getTestHarness, transportTypes } from "./utils.js";
+import { getTestHarness } from "./utils.js";
 
-describe.each(transportTypes)("Audit Log Service over %s", (transportType) => {
+describe("Audit Log Service over", () => {
   let testHarness: ReturnType<typeof getTestHarness>;
 
   const originalEnv = { ...process.env };
@@ -16,7 +16,7 @@ describe.each(transportTypes)("Audit Log Service over %s", (transportType) => {
     resetEnv();
     await deleteAllAuditLogFiles();
     testHarness = getTestHarness();
-    await testHarness.initialize(transportType);
+    await testHarness.initialize();
   });
 
   afterEach(async () => {

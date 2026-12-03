@@ -24,7 +24,7 @@ describe("Behavior flags gate server operations", () => {
         timestamp: INITIAL_TIMESTAMP,
       },
     });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     harness.emitIdentity({ entityType: "user", role: "member" });
   });
 

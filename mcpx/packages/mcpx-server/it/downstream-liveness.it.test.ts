@@ -67,7 +67,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
 
   it("stays connected while the client actively calls tools, across several ping intervals", async () => {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
@@ -85,7 +85,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
 
   it("reaps a client that answered pings and then stops answering", async () => {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
@@ -119,7 +119,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
 
   it("flags a client that hangs on ping from the start unresponsive but never reaps it", async () => {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
@@ -146,7 +146,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
 
   it("becomes unresponsive, not disconnected, when the client's transport dies", async () => {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
@@ -175,7 +175,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
 
   it("disconnects the client when it explicitly terminates its session (DELETE)", async () => {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
@@ -283,7 +283,7 @@ describe("Downstream notification stream lifecycle over streamableHttp", () => {
 
   async function startRawSession(): Promise<string> {
     const harness = getTestHarness({ targetServers: [] });
-    await harness.initialize("StreamableHTTP"); // boots MCPX; its SDK client is a separate session we ignore
+    await harness.initialize(); // boots MCPX; its SDK client is a separate session we ignore
     holder.harness = harness;
     return initializeRawSession();
   }
@@ -358,5 +358,46 @@ describe("Downstream notification stream lifecycle over streamableHttp", () => {
     });
     expect(finalState).toBe("disconnected");
     healthy.abort();
+  });
+});
+
+describe("Downstream transport routes", () => {
+  const harness = getTestHarness();
+
+  beforeAll(async () => {
+    await harness.initialize();
+  });
+
+  afterAll(async () => {
+    await harness.shutdown();
+  });
+
+  it("answers GET /sse with 404", async () => {
+    const response = await fetch(`${MCPX_BASE_URL}/sse`, {
+      headers: { Accept: "text/event-stream" },
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("answers POST /messages with 404", async () => {
+    const response = await fetch(`${MCPX_BASE_URL}/messages?sessionId=any`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("lists and calls tools for an agent on /mcp", async () => {
+    expect(harness.clientConnectError).toBeUndefined();
+
+    const { tools } = await harness.client.listTools();
+    expect(tools.map((t) => t.name)).toContain("echo-service__echo");
+
+    const result = await harness.client.callTool({
+      name: "echo-service__echo",
+      arguments: { message: "hi" },
+    });
+    expect(result.content).toEqual([{ type: "text", text: "Tool echo: hi" }]);
   });
 });

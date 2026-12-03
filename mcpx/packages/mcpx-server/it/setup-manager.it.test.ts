@@ -61,7 +61,7 @@ describe("SetupManager Integration Tests", () => {
   beforeEach(async () => {
     const catalogPayload = catalogItemsToPayload(stdioCatalogItems);
     harness = getTestHarness({ targetServers: [] }); // Start with no servers
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
 
     const socketId = harness.mockHubServer.getConnectedClients()[0]!;
     await harness.mockHubServer.emitCatalogWithAck(socketId, catalogPayload);

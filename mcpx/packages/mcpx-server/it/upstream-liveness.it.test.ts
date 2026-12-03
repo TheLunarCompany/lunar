@@ -104,7 +104,6 @@ function toTargetServer(upstream: Upstream): TargetServer {
 }
 
 // Failures spaced across ping ticks, like a dead server under light traffic.
-// Distinct arguments so the tool-call cache cannot answer instead of the upstream.
 async function callToolRepeatedly(
   harness: TestHarness,
   name: string,
@@ -174,7 +173,7 @@ describe("Upstream liveness", () => {
         config: { type: "streamable-http", url: u.url },
       })),
     });
-    await harness.initialize("StreamableHTTP");
+    await harness.initialize();
     holder.harness = harness;
     holder.upstream = upstream;
     holder.ping429Upstream = ping429Upstream;
