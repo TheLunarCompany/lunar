@@ -141,17 +141,6 @@ const defaultServersWithoutId: CatalogItemWithoutId[] = [
     },
   },
   {
-    name: "asana",
-    displayName: "Asana V1 (Deprecated)",
-    description:
-      "Asana offers a Model Context Protocol (MCP) server, accessible via app integration, which allows AI assistants and other applications to access the Asana Work Graph from beyond the Asana platform. Asana has deprecated this V1 Beta server; use Asana V2 for new connections.",
-    doc: "https://developers.asana.com/docs/using-asanas-mcp-server",
-    config: {
-      type: "sse",
-      url: "https://mcp.asana.com/sse",
-    },
-  },
-  {
     name: "asana-v2",
     displayName: "Asana V2",
     description:
