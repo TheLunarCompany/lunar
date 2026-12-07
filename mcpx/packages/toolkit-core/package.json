@@ -16,6 +16,10 @@
     "./oauth": {
       "import": "./dist/oauth/index.js",
       "types": "./dist/oauth/index.d.ts"
+    },
+    "./tenancy": {
+      "import": "./dist/tenancy/index.js",
+      "types": "./dist/tenancy/index.d.ts"
     }
   },
   "scripts": {
