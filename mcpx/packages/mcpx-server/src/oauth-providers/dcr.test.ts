@@ -148,7 +148,11 @@ describe("DcrOAuthProvider#applyPublishedDocument (CIMD)", () => {
   });
 
   afterEach(() => {
-    setEnv({ INSTANCE_KEY: undefined, MCPX_SERVER_URL: undefined });
+    setEnv({
+      INSTANCE_KEY: undefined,
+      MCPX_SERVER_URL: undefined,
+      CIMD_ENABLED: undefined,
+    });
   });
 
   it("uses the document when it lists this flow's callback", () => {
@@ -192,6 +196,17 @@ describe("DcrOAuthProvider#applyPublishedDocument (CIMD)", () => {
     expect(provider.clientMetadataUrl).toBeUndefined();
     expect(provider.clientMetadataSkipReason()).toBe(
       "not an enterprise instance",
+    );
+  });
+
+  it("declines when CIMD_ENABLED is false, even with a valid document", () => {
+    setEnv({ CIMD_ENABLED: "false" });
+    const provider = resolve({ document: published() });
+
+    expect(provider.expectedClientMetadataUrl).toBeUndefined();
+    expect(provider.clientMetadataUrl).toBeUndefined();
+    expect(provider.clientMetadataSkipReason()).toBe(
+      "CIMD disabled by CIMD_ENABLED flag",
     );
   });
 

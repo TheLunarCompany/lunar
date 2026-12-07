@@ -109,6 +109,9 @@ export class DcrOAuthProvider implements McpxOAuthProviderI {
 
   /** Enterprise/HTTPS gates — decidable without fetching the document. */
   private clientMetadataTarget(): { url?: string; skipReason?: string } {
+    if (!env.CIMD_ENABLED) {
+      return { skipReason: "CIMD disabled by CIMD_ENABLED flag" };
+    }
     // Only the router serves the document, and only in enterprise.
     if (!env.IS_ENTERPRISE) {
       return { skipReason: "not an enterprise instance" };

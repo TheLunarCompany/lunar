@@ -109,6 +109,8 @@ const envSchema = z
     SERVERS_CONFIG_PATH: z.string().default("config/mcp.json"),
     READ_TARGET_SERVERS_FROM_FILE: z.stringbool().default(true),
     OAUTH_DISCOVERY_TIMEOUT_MILLIS: z.coerce.number().default(3000),
+    // Off → DCR even when the AS supports CIMD (AS can't reach MCPX_SERVER_URL).
+    CIMD_ENABLED: z.stringbool().default(true),
     DIND_ENABLED: z.stringbool().default(false),
     LOKI_HOST: z.string().default("log-collector-dev.lunar.dev"),
     LOKI_USER: z.string().default(""),
@@ -208,6 +210,7 @@ const NON_SECRET_KEYS = [
   "SERVERS_CONFIG_PATH",
   "READ_TARGET_SERVERS_FROM_FILE",
   "OAUTH_DISCOVERY_TIMEOUT_MILLIS",
+  "CIMD_ENABLED",
   "VERSION",
   "INSTANCE_ID",
   "INSTANCE_KEY",

@@ -1366,6 +1366,24 @@ describe("describeClientIdentity", () => {
     expect(result.clientId).toBe("old-dcr-id");
     expect(result.cimdUnavailable).toBe("reusing a stored client registration");
   });
+
+  it("reports the CIMD_ENABLED skip reason when the flag is off", () => {
+    expect(
+      describeClientIdentity({
+        provider: provider({
+          clientMetadataUrl: undefined,
+          clientMetadataSkipReason: () => "CIMD disabled by CIMD_ENABLED flag",
+        }),
+        authorizationUrl: authorizeWith("dcr-issued-id"),
+        authMeta: cimdCapable,
+      }),
+    ).toEqual({
+      identity: "dcr",
+      clientId: "dcr-issued-id",
+      serverSupportsCimd: true,
+      cimdUnavailable: "CIMD disabled by CIMD_ENABLED flag",
+    });
+  });
 });
 
 describe("settleClientIdentity", () => {
