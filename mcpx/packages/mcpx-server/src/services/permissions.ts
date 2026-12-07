@@ -6,6 +6,7 @@ import type {
   ServiceToolGroup,
 } from "../model/config/permissions.js";
 import { ConsumerConfig } from "@mcpx/shared-model";
+import { normalizeServerName } from "@mcpx/toolkit-core/data";
 import { CapabilityKind } from "./capability-registry.js";
 
 type ServiceLevelPermission =
@@ -16,6 +17,8 @@ type ServiceLevelPermission =
 
 interface ConsumerLevelPermission {
   default: Permission;
+  // Keyed by normalized server name: tool groups keep the name as the admin
+  // typed it, while connected servers are registered under the normalized one.
   services: Map<string, ServiceLevelPermission>;
 }
 
@@ -89,7 +92,8 @@ class PermissionManagerState {
           `Required ToolGroup ${profileName} not found, review config`,
         );
       }
-      Object.entries(toolGroup).forEach(([serviceName, serviceToolGroup]) => {
+      Object.entries(toolGroup).forEach(([name, serviceToolGroup]) => {
+        const serviceName = normalizeServerName(name);
         const current = services.get(serviceName);
         if (!current) {
           services.set(
@@ -216,7 +220,7 @@ function evaluatePermission(props: {
 }): boolean {
   const { consumer, serviceName, toolName } = props;
   const { default: consumerDefault, services } = consumer;
-  const service = services.get(serviceName);
+  const service = services.get(normalizeServerName(serviceName));
   if (!service) {
     return consumerDefault === "allow";
   }

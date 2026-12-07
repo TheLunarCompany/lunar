@@ -870,4 +870,88 @@ describe("PermissionManager#hasPermission", () => {
       }
     });
   });
+
+  describe("when a tool group names a server with mixed case", () => {
+    // Tool groups keep the server name as typed; connected servers are
+    // registered and checked under the normalized (lowercase) name.
+    const config: Config = {
+      ...DEFAULT_CONFIG,
+      permissions: {
+        default: {
+          _type: "default-block",
+          allow: [],
+        },
+        consumers: {
+          developers: {
+            _type: "default-block",
+            allow: ["demo", "content"],
+          },
+          contractors: {
+            _type: "default-allow",
+            block: ["demo"],
+          },
+        },
+        clientNames: {},
+      },
+      toolGroups: [
+        { name: "demo", services: { DemoStandins: ["get-demo"] } },
+        { name: "content", services: { ProductContent: "*" } },
+      ],
+    };
+
+    async function initManager(): Promise<PermissionManager> {
+      const permissionManager = new PermissionManager(noOpLogger);
+      await permissionManager.prepareConfig(config);
+      await permissionManager.commitConfig();
+      return permissionManager;
+    }
+
+    it("allows a listed tool checked under the normalized server name", async () => {
+      const permissionManager = await initManager();
+      expect(
+        permissionManager.hasPermission({
+          capabilityKind: "tools",
+          serviceName: "demostandins",
+          capabilityName: "get-demo",
+          consumerTag: "developers",
+        }),
+      ).toBe(true);
+    });
+
+    it("allows every tool of a server allowed with *", async () => {
+      const permissionManager = await initManager();
+      expect(
+        permissionManager.hasPermission({
+          capabilityKind: "tools",
+          serviceName: "productcontent",
+          capabilityName: "anything",
+          consumerTag: "developers",
+        }),
+      ).toBe(true);
+    });
+
+    it("still blocks a tool the group does not list", async () => {
+      const permissionManager = await initManager();
+      expect(
+        permissionManager.hasPermission({
+          capabilityKind: "tools",
+          serviceName: "demostandins",
+          capabilityName: "other-tool",
+          consumerTag: "developers",
+        }),
+      ).toBe(false);
+    });
+
+    it("blocks a tool from a block group checked under the normalized server name", async () => {
+      const permissionManager = await initManager();
+      expect(
+        permissionManager.hasPermission({
+          capabilityKind: "tools",
+          serviceName: "demostandins",
+          capabilityName: "get-demo",
+          consumerTag: "contractors",
+        }),
+      ).toBe(false);
+    });
+  });
 });
