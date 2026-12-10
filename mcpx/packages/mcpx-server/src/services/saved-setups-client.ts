@@ -13,6 +13,11 @@ export interface HubSocketAdapter {
   emitWithAck(event: string, envelope: unknown): Promise<unknown>;
 }
 
+// For callers that also send fire-and-forget messages to the hub.
+export interface HubEmitSocketAdapter extends HubSocketAdapter {
+  emit(event: string, envelope: unknown): void;
+}
+
 export class SavedSetupsClient {
   private logger: Logger;
 

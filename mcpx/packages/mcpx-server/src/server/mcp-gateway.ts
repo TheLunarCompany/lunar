@@ -18,6 +18,7 @@ import {
 import { Logger } from "winston";
 import { env } from "../env.js";
 import { AuditLogEvent } from "../model/audit-log-type.js";
+import { declaredArgNames } from "../services/audit-log/declared-arg-names.js";
 import { Services } from "../services/services.js";
 import { TokenExpiredError } from "../errors.js";
 import { ToolCallResultUnion } from "../model/sessions.js";
@@ -162,7 +163,10 @@ export async function getServer(
           payload: {
             promptName: entry.capabilityName,
             targetServerName: entry.serverName,
-            args: request.params.arguments || undefined,
+            argNames: declaredArgNames({
+              args: request.params.arguments,
+              declared: (entry.definition.arguments ?? []).map((a) => a.name),
+            }),
             consumerTag: consumer.consumerTag || undefined,
           },
         };
@@ -469,6 +473,10 @@ async function executeToolCall(options: {
       request,
       serverName: entry.serverName,
       capabilityName: entry.capabilityName,
+      argNames: declaredArgNames({
+        args: request.params.arguments,
+        declared: Object.keys(entry.definition.inputSchema.properties ?? {}),
+      }),
       clientName,
       consumerTag,
       authorization,
@@ -482,6 +490,7 @@ function executeUpstreamToolCall(options: {
   request: CallToolRequest;
   serverName: string;
   capabilityName: string;
+  argNames: string[];
   clientName: string | undefined;
   consumerTag: string | undefined;
   authorization: string | undefined;
@@ -492,6 +501,7 @@ function executeUpstreamToolCall(options: {
     request,
     serverName,
     capabilityName,
+    argNames,
     clientName,
     consumerTag,
     authorization,
@@ -524,7 +534,7 @@ function executeUpstreamToolCall(options: {
       payload: {
         toolName: capabilityName,
         targetServerName: serverName,
-        args: request.params.arguments || undefined,
+        argNames,
         consumerTag: consumerTag || undefined,
       },
     };

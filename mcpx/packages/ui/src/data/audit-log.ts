@@ -11,4 +11,6 @@ export const useGetAuditLogs = (filter: AuditLogFilter = {}) =>
     refetchOnMount: "always",
     refetchInterval: 10000,
     refetchIntervalInBackground: false,
+    // Each attempt can wait out MCPX's 10s hub timeout, so retry once, not three times.
+    retry: 1,
   });

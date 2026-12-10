@@ -21,7 +21,11 @@ import { UpstreamHandler } from "./upstream-handler.js";
 import { TargetServerConnectionFactory } from "./target-server-connection-factory.js";
 import { ConfigValidator } from "./config-validator.js";
 import { AuditLogService } from "./audit-log/audit-log-service.js";
-import { FileAuditLogPersistence } from "./audit-log/audit-log-persistence.js";
+import {
+  AuditLogPersistence,
+  FileAuditLogPersistence,
+} from "./audit-log/audit-log-persistence.js";
+import { HubAuditLogPersistence } from "./audit-log/hub-audit-log-persistence.js";
 import { diffConfigForAudit } from "./audit-log/audit-log-diff.js";
 import { HubService } from "./hub.js";
 import { UIConnections } from "./connections.js";
@@ -141,12 +145,17 @@ export class Services {
       extendedClientBuilder,
       logger.child({ component: "OAuthConnectionHandler" }),
     );
-    const auditLogPersistence = new FileAuditLogPersistence(
-      env.AUDIT_LOG_DIR,
-      env.AUDIT_LOG_RETENTION_HOURS,
-      systemClock,
-      logger.child({ component: "AuditLogPersistence" }),
-    );
+    const auditLogPersistence: AuditLogPersistence = env.IS_ENTERPRISE
+      ? new HubAuditLogPersistence({
+          getSocket: () => this._hubService.getSocketAdapter(),
+          logger,
+        })
+      : new FileAuditLogPersistence(
+          env.AUDIT_LOG_DIR,
+          env.AUDIT_LOG_RETENTION_HOURS,
+          systemClock,
+          logger.child({ component: "AuditLogPersistence" }),
+        );
 
     this._auditLogService = new AuditLogService(
       systemClock,

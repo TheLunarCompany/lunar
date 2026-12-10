@@ -7,16 +7,39 @@ import {
   McpxBehaviorPolicies,
 } from "./behavior-service.js";
 import { noOpAuditLogService } from "./audit-log/audit-log-service.stub.js";
+import { AuditLogService } from "./audit-log/audit-log-service.js";
+import { AuditLogEvent } from "../model/audit-log-type.js";
+import { systemClock } from "@aigw/core/time";
 import { behaviorDefaults } from "./behavior-service.stub.js";
 
 // ===================== Helpers ==========================
-function createBehaviorService(
+// Keeps every logged event in memory instead of buffering it for persistence.
+class RecordingAuditLogService extends AuditLogService {
+  readonly events: AuditLogEvent[] = [];
+  constructor() {
+    super(
+      systemClock,
+      noOpLogger,
+      {
+        initialize: async () => {},
+        persist: async () => {},
+        read: async () => [],
+      },
+      60_000,
+    );
+  }
+  override log(event: AuditLogEvent): void {
+    this.events.push(event);
+  }
+}
+
+function initialValuesFrom(
   initialOverrides: Partial<
     McpxBehaviorFeatureFlags & McpxBehaviorPolicies
   > = {},
-): BehaviorService {
+): McpxBehavior {
   const flat = { ...behaviorDefaults, ...initialOverrides };
-  const initialValues: McpxBehavior = {
+  return {
     featureFlags: {
       strictnessRequired: flat.strictnessRequired,
       enableResourceCapability: flat.enableResourceCapability,
@@ -29,7 +52,18 @@ function createBehaviorService(
       dockerInDockerEnabled: flat.dockerInDockerEnabled,
     },
   };
-  return new BehaviorService(noOpAuditLogService, initialValues, noOpLogger);
+}
+
+function createBehaviorService(
+  initialOverrides: Partial<
+    McpxBehaviorFeatureFlags & McpxBehaviorPolicies
+  > = {},
+): BehaviorService {
+  return new BehaviorService(
+    noOpAuditLogService,
+    initialValuesFrom(initialOverrides),
+    noOpLogger,
+  );
 }
 
 // ===================== Tests ==========================
@@ -137,6 +171,59 @@ describe("BehaviorService", () => {
 
       expect(applied).toBe(true);
       expect(behaviorService.get("enableResourceCapability")).toBe(false);
+    });
+  });
+
+  describe("behavior_updated audit row", () => {
+    const changed = {
+      featureFlags: { enableResourceCapability: true },
+      policies: { stdioServersEnabled: true, dockerInDockerEnabled: true },
+    };
+
+    it("records nothing at construction", () => {
+      const auditLog = new RecordingAuditLogService();
+
+      new BehaviorService(auditLog, initialValuesFrom(), noOpLogger);
+
+      expect(auditLog.events).toEqual([]);
+    });
+
+    it("records a snapshot that changes a setting, then not the same snapshot again", () => {
+      const auditLog = new RecordingAuditLogService();
+      const service = new BehaviorService(
+        auditLog,
+        initialValuesFrom(),
+        noOpLogger,
+      );
+
+      service.applyBehaviorSettings({ newValues: changed, timestamp: 1 });
+      expect(auditLog.events.map((e) => e.eventType)).toEqual([
+        "behavior_updated",
+      ]);
+
+      const applied = service.applyBehaviorSettings({
+        newValues: changed,
+        timestamp: 2,
+      });
+      expect(applied).toBe(true);
+      expect(auditLog.events).toHaveLength(1);
+    });
+
+    it("records nothing for a snapshot equal to the initial values", () => {
+      const auditLog = new RecordingAuditLogService();
+      const service = new BehaviorService(
+        auditLog,
+        initialValuesFrom({ enableResourceCapability: true }),
+        noOpLogger,
+      );
+
+      const applied = service.applyBehaviorSettings({
+        newValues: changed,
+        timestamp: 1,
+      });
+
+      expect(applied).toBe(true);
+      expect(auditLog.events).toEqual([]);
     });
   });
 });

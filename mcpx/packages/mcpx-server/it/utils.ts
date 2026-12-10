@@ -1,3 +1,6 @@
+import fs from "fs";
+import path from "path";
+import { env } from "../src/env.js";
 import { CatalogMCPServerItem } from "@mcpx/shared-model";
 import {
   accessLogFor,
@@ -433,4 +436,18 @@ export function getTestHarness(props: TestHarnessProps = {}): TestHarness {
   harness.addLogger(mcpxLogger);
 
   return harness;
+}
+
+export async function deleteAllAuditLogFiles(): Promise<void> {
+  try {
+    const files = await fs.promises.readdir(env.AUDIT_LOG_DIR);
+    await Promise.all(
+      files.map((file) =>
+        fs.promises.unlink(path.join(env.AUDIT_LOG_DIR, file)),
+      ),
+    );
+    console.log("All files deleted successfully", { count: files.length });
+  } catch (err) {
+    console.error("Error deleting files:", err);
+  }
 }

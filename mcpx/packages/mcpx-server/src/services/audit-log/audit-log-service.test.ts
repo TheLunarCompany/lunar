@@ -21,10 +21,6 @@ export class InMemoryAuditLogPersistence implements AuditLogPersistence {
     this.events.push(...events);
   }
 
-  async cleanup(): Promise<void> {
-    // In-memory persistence doesn't need cleanup
-  }
-
   async read({ eventTypes, limit }: AuditLogReadOptions): Promise<AuditLog[]> {
     const newestFirst = [...this.events].reverse();
     const filtered = newestFirst.filter((e) =>
@@ -72,7 +68,7 @@ describe("AuditLogService", () => {
       const payload: ToolUsedPayload = {
         toolName: "test_tool",
         targetServerName: "test_server",
-        args: { param1: "value1", param2: 42 },
+        argNames: ["param1", "param2"],
         consumerTag: "test_consumer",
       };
 
@@ -106,6 +102,7 @@ describe("AuditLogService", () => {
         payload: {
           toolName: "t",
           targetServerName: "s",
+          argNames: [],
         },
       });
       auditLogService.log({
@@ -125,7 +122,6 @@ describe("AuditLogService", () => {
         persist: async () => {
           throw persistError;
         },
-        cleanup: async () => {},
         read: async () => [],
       };
       const failingService = new AuditLogService(
@@ -153,7 +149,6 @@ describe("AuditLogService", () => {
           await releasePersist.promise;
           order.push("persisted");
         },
-        cleanup: async () => {},
         read: async () => [],
       };
       const service = new AuditLogService(
@@ -207,7 +202,7 @@ describe("AuditLogService", () => {
     it("filters by eventTypes", async () => {
       auditLogService.log({
         eventType: "tool_used",
-        payload: { toolName: "t", targetServerName: "s" },
+        payload: { toolName: "t", targetServerName: "s", argNames: [] },
       });
       auditLogService.log({
         eventType: "target_server_added",

@@ -15,7 +15,10 @@ import {
   WebappBoundPayloadOf,
   wrapInEnvelope,
 } from "@mcpx/webapp-protocol/messages";
-import { HubSocketAdapter, SavedSetupsClient } from "./saved-setups-client.js";
+import {
+  HubEmitSocketAdapter,
+  SavedSetupsClient,
+} from "./saved-setups-client.js";
 import { io, Socket } from "socket.io-client";
 import { Logger } from "winston";
 import { env } from "../env.js";
@@ -34,6 +37,8 @@ import { ReArmBackoff } from "./hub-backoff.js";
 import { ThrottledMessage, ThrottledSender } from "./throttled-sender.js";
 import { createToolCallBatcher, ToolCallBatcher } from "./tool-call-batcher.js";
 import { UsageStatsSender } from "./usage-stats-sender.js";
+
+const SHUTDOWN_SEND_GRACE_MS = 100;
 
 // Minimal interfaces for HubService dependencies
 export interface ConfigServiceForHub {
@@ -304,12 +309,13 @@ export class HubService {
     );
   }
 
-  getSocketAdapter(): HubSocketAdapter | null {
+  getSocketAdapter(): HubEmitSocketAdapter | null {
     if (!this.socket || this.status.status !== "authenticated") {
       return null;
     }
     const socket = this.socket;
     return {
+      emit: (event, envelope) => socket.emit(event, envelope),
       emitWithAck: (event, envelope) =>
         socket.timeout(ACK_TIMEOUT_MS).emitWithAck(event, envelope), // TODO can this be better typed?
     };
@@ -463,8 +469,10 @@ export class HubService {
       this.setupChangeSender.shutdown();
       if (this.socket) {
         this.logger.info("Disconnecting from Hub");
-        // Allow the event loop to drain any pending socket.io writes before closing
-        await new Promise<void>((resolve) => setImmediate(resolve));
+        // The hub drops events it handles after a disconnect, so give the last sends time to land.
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, SHUTDOWN_SEND_GRACE_MS),
+        );
         this.socket.disconnect();
         this.socket = null;
       }

@@ -3,7 +3,11 @@ import { withAsyncPolling } from "@aigw/core/time";
 import fs from "fs";
 import path from "path";
 import { env, resetEnv } from "../src/env.js";
-import { getTestHarness } from "./utils.js";
+import {
+  deleteAllAuditLogFiles,
+  getTestHarness,
+  MCPX_BASE_URL,
+} from "./utils.js";
 
 describe("Audit Log Service over", () => {
   let testHarness: ReturnType<typeof getTestHarness>;
@@ -13,6 +17,8 @@ describe("Audit Log Service over", () => {
   beforeEach(async () => {
     process.env = { ...originalEnv };
     process.env["AUDIT_LOG_FLUSH_INTERVAL_IN_SEC"] = "1";
+    // Personal mode: without an instance key MCPX keeps its audit log on disk.
+    delete process.env["INSTANCE_KEY"];
     resetEnv();
     await deleteAllAuditLogFiles();
     testHarness = getTestHarness();
@@ -51,21 +57,30 @@ describe("Audit Log Service over", () => {
     expect(toolUsedEvent).toBeDefined();
     expect(toolUsedEvent.payload).toMatchSnapshot();
   });
-});
 
-async function deleteAllAuditLogFiles(): Promise<void> {
-  try {
-    const files = await fs.promises.readdir(env.AUDIT_LOG_DIR);
-    await Promise.all(
-      files.map((file) =>
-        fs.promises.unlink(path.join(env.AUDIT_LOG_DIR, file)),
-      ),
+  it("GET /audit-logs reads the file in personal mode", async () => {
+    await testHarness.client.callTool({
+      name: "echo-service__echo",
+      arguments: { message: "hello" },
+    });
+    await withAsyncPolling({
+      maxAttempts: 200,
+      sleepTimeMs: 50,
+      getValue: async () => await findLatestAuditLogFile(),
+      found: (fileContent): fileContent is string => Boolean(fileContent),
+    });
+
+    const response = await fetch(
+      `${MCPX_BASE_URL}/audit-logs?eventType=tool_used`,
     );
-    console.log("All files deleted successfully", { count: files.length });
-  } catch (err) {
-    console.error("Error deleting files:", err);
-  }
-}
+
+    expect(response.status).toBe(200);
+    const { events } = (await response.json()) as {
+      events: { payload: { toolName: string } }[];
+    };
+    expect(events[0]?.payload.toolName).toBe("echo");
+  });
+});
 
 async function findLatestAuditLogFile(): Promise<string | null> {
   try {

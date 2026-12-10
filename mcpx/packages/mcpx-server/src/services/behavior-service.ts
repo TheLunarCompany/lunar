@@ -1,6 +1,7 @@
 import { McpxBehaviorSettings } from "@mcpx/webapp-protocol/messages";
 import { AuditLogService } from "./audit-log/audit-log-service.js";
 import { Logger } from "winston";
+import { isDeepStrictEqual } from "node:util";
 import z from "zod/v4";
 import { logLevelSchema } from "../env.js";
 
@@ -62,13 +63,6 @@ export class BehaviorService implements BehaviorServiceI {
       policies: { ...initialValues.policies },
     });
     this.logger = logger.child({ component: "BehaviorService" });
-    this.auditLogService.log({
-      eventType: "behavior_updated",
-      payload: {
-        featureFlags: this.current.featureFlags,
-        policies: this.current.policies,
-      },
-    });
   }
 
   applyBehaviorSettings(params: {
@@ -87,6 +81,7 @@ export class BehaviorService implements BehaviorServiceI {
       return false;
     }
     // message contains updated data, we can use it
+    const previous = this.current;
     this.current = structuredClone({
       // update the hub data that we know for now doesn't includes all of the behaviors.
       featureFlags: { ...this.current.featureFlags, ...newValues.featureFlags },
@@ -96,6 +91,10 @@ export class BehaviorService implements BehaviorServiceI {
       },
     });
     this.lastBehaviorSettingsAt = timestamp;
+    // The hub resends its settings on every connect; only a real change is an audit event.
+    if (isDeepStrictEqual(previous, this.current)) {
+      return true;
+    }
     this.auditLogService.log({
       eventType: "behavior_updated",
       payload: {

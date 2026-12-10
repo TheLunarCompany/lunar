@@ -180,6 +180,16 @@ function summarize(entry: AuditLogEntry): React.ReactNode {
   }
 }
 
+// A failed read must not look like an empty log, nor hide rows already loaded.
+function auditLogStatusMessage(params: {
+  isError: boolean;
+  eventCount: number;
+}): string | null {
+  if (params.eventCount > 0) return null;
+  if (params.isError) return "Couldn't load audit events. Try Refresh.";
+  return "No audit events match the current filter.";
+}
+
 export default function AuditLog() {
   const [selectedTypes, setSelectedTypes] =
     useState<AuditLogEventType[]>(DEFAULT_SELECTED);
@@ -193,9 +203,15 @@ export default function AuditLog() {
   const {
     data: events = [],
     isLoading,
+    isError,
     refetch,
     isFetching,
   } = useGetAuditLogs(filter);
+
+  const statusMessage = auditLogStatusMessage({
+    isError,
+    eventCount: events.length,
+  });
 
   const toggleType = (t: AuditLogEventType) => {
     setSelectedTypes((prev) =>
@@ -248,16 +264,24 @@ export default function AuditLog() {
         })}
       </div>
 
-      {isLoading ? (
+      {isLoading && (
         <div className="flex flex-1 items-center justify-center">
           <Spinner />
         </div>
-      ) : events.length === 0 ? (
+      )}
+      {!isLoading && statusMessage && (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          No audit events match the current filter.
+          {statusMessage}
         </div>
-      ) : (
+      )}
+      {!isLoading && !statusMessage && (
         <div className="px-6 py-4">
+          {isError && (
+            <p className="pb-2 text-sm text-muted-foreground">
+              Couldn&apos;t refresh audit events. Showing the last loaded
+              results.
+            </p>
+          )}
           <Table>
             <TableHeader>
               <TableRow>

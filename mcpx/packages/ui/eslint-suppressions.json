@@ -406,11 +406,6 @@
       "count": 1
     }
   },
-  "src/pages/AuditLog.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "src/pages/Catalog.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5

@@ -67,6 +67,8 @@ export class MockHubServer {
   private setupChangeResolvers: ((message: unknown) => void)[] = [];
   private toolCallBatchMessages: unknown[] = [];
   private toolCallBatchResolvers: ((message: unknown) => void)[] = [];
+  private auditLogBatches: unknown[] = [];
+  private listAuditLogsFailure: string | null = null;
   private usageStatsMessages: unknown[] = [];
   private usageStatsResolvers: ((message: unknown) => void)[] = [];
   private catalogPayload: SetCatalogPayload | undefined;
@@ -544,6 +546,39 @@ export class MockHubServer {
         this.toolCallBatchResolvers = [];
       });
 
+      socket.on(WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH, (envelope: unknown) => {
+        this.logger.info("Received audit-log-batch", { socketId: socket.id });
+        this.auditLogBatches.push(envelope);
+      });
+
+      // Answers from the batches received, newest first, like the hub's table.
+      socket.on(
+        WEBAPP_BOUND_EVENTS.LIST_AUDIT_LOGS,
+        (envelope: unknown, ack: (res: unknown) => void) => {
+          if (this.listAuditLogsFailure !== null) {
+            ack({
+              success: false,
+              error: this.listAuditLogsFailure,
+              errorCode: "internal_error",
+            });
+            return;
+          }
+          const { eventTypes, limit } = (
+            envelope as { payload: { eventTypes?: string[]; limit: number } }
+          ).payload;
+          const events = this.auditLogBatches
+            .flatMap(
+              (batch) =>
+                (batch as { payload: { events: { eventType: string }[] } })
+                  .payload.events,
+            )
+            .reverse()
+            .filter((e) => !eventTypes || eventTypes.includes(e.eventType))
+            .slice(0, limit);
+          ack({ success: true, events });
+        },
+      );
+
       socket.on(WEBAPP_BOUND_EVENTS.USAGE_STATS, (envelope: unknown) => {
         this.logger.info("Received usage-stats", { socketId: socket.id });
         this.usageStatsMessages.push(envelope);
@@ -987,6 +1022,14 @@ export class MockHubServer {
         },
       );
     });
+  }
+
+  getAuditLogBatches(): unknown[] {
+    return this.auditLogBatches;
+  }
+
+  failListAuditLogs(error: string): void {
+    this.listAuditLogsFailure = error;
   }
 
   getSavedSetups(): SavedSetupItem[] {

@@ -99,7 +99,7 @@ describe("AuditLogService with FileAuditLogPersistence (integration)", () => {
   it("filters by eventTypes when reading off disk", async () => {
     service.log({
       eventType: "tool_used",
-      payload: { toolName: "t", targetServerName: "s" },
+      payload: { toolName: "t", targetServerName: "s", argNames: [] },
     });
     service.log({
       eventType: "target_server_added",
@@ -135,5 +135,69 @@ describe("AuditLogService with FileAuditLogPersistence (integration)", () => {
     await persistence.initialize();
 
     expect(fs.statSync(nestedDir).isDirectory()).toBe(true);
+  });
+
+  it("returns valid lines around unreadable ones", async () => {
+    const lines = [
+      {
+        eventType: "target_server_added",
+        timestamp: "2026-12-01T10:00:00.000Z",
+        payload: { name: "old" },
+      },
+      {
+        eventType: "tool_used",
+        timestamp: "2026-12-01T10:01:00.000Z",
+        payload: { toolName: "t", targetServerName: "s", args: { k: "v" } },
+      },
+    ].map((line) => JSON.stringify(line));
+    lines.push("not json");
+    lines.push(
+      JSON.stringify({
+        eventType: "target_server_removed",
+        timestamp: "2026-12-01T10:03:00.000Z",
+        payload: { name: "new" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, "audit-2026-12-01T10.jsonl"),
+      lines.join("\n") + "\n",
+    );
+    const persistence = new FileAuditLogPersistence(
+      tmpDir,
+      24,
+      systemClock,
+      noOpLogger,
+    );
+
+    const events = await persistence.read({ limit: 10 });
+
+    expect(events.map((e) => e.eventType)).toEqual([
+      "target_server_removed",
+      "tool_used",
+      "target_server_added",
+    ]);
+  });
+
+  it("reads a line written before argNames with no names and no values", async () => {
+    fs.writeFileSync(
+      path.join(tmpDir, "audit-2026-12-01T10.jsonl"),
+      JSON.stringify({
+        eventType: "tool_used",
+        timestamp: "2026-12-01T10:01:00.000Z",
+        payload: { toolName: "t", targetServerName: "s", args: { k: "v" } },
+      }) + "\n",
+    );
+    const persistence = new FileAuditLogPersistence(
+      tmpDir,
+      24,
+      systemClock,
+      noOpLogger,
+    );
+
+    const events = await persistence.read({ limit: 10 });
+
+    expect(events.map((e) => e.payload)).toEqual([
+      { toolName: "t", targetServerName: "s", argNames: [] },
+    ]);
   });
 });

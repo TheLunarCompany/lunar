@@ -7,14 +7,14 @@ import { DisplayNameChange } from "../services/catalog-manager.js";
 export type ToolUsedPayload = {
   toolName: string;
   targetServerName: string;
-  args?: Record<string, unknown>;
+  argNames: string[];
   consumerTag?: string;
 };
 
 export type PromptUsedPayload = {
   promptName: string;
   targetServerName: string;
-  args?: Record<string, unknown>;
+  argNames: string[];
   consumerTag?: string;
 };
 

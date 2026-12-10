@@ -52,7 +52,8 @@ const toolUsedEvent = z.object({
   payload: z.object({
     toolName: z.string(),
     targetServerName: z.string(),
-    args: z.record(z.string(), z.unknown()).optional(),
+    // Declared argument names only, never values; rows stored before argNames read as none.
+    argNames: z.array(z.string()).default([]),
     consumerTag: z.string().optional(),
   }),
 });
@@ -62,7 +63,8 @@ const promptUsedEvent = z.object({
   payload: z.object({
     promptName: z.string(),
     targetServerName: z.string(),
-    args: z.record(z.string(), z.unknown()).optional(),
+    // Declared argument names only, never values; rows stored before argNames read as none.
+    argNames: z.array(z.string()).default([]),
     consumerTag: z.string().optional(),
   }),
 });

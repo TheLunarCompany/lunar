@@ -2,9 +2,9 @@
 
 exports[`Audit Log Service over should persist events to file 1`] = `
 {
-  "args": {
-    "message": "The sound of silence?",
-  },
+  "argNames": [
+    "message",
+  ],
   "targetServerName": "echo-service",
   "toolName": "echo",
 }

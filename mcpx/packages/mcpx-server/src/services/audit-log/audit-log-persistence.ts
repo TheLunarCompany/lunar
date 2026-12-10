@@ -17,7 +17,6 @@ export interface AuditLogReadOptions {
 export interface AuditLogPersistence {
   initialize(): Promise<void>;
   persist(events: AuditLog[]): Promise<void>;
-  cleanup(): Promise<void>;
   read(options: AuditLogReadOptions): Promise<AuditLog[]>;
 }
 
@@ -95,6 +94,7 @@ export class FileAuditLogPersistence implements AuditLogPersistence {
       .sort((a, b) => b.time.getTime() - a.time.getTime());
 
     const results: AuditLog[] = [];
+    let skipped = 0;
     for (const { name } of eligible) {
       const content = await fs.promises
         .readFile(path.join(this.auditLogDir, name), "utf8")
@@ -116,15 +116,13 @@ export class FileAuditLogPersistence implements AuditLogPersistence {
         let json: unknown;
         try {
           json = JSON.parse(line);
-        } catch (error) {
-          this.logger.warn(`Unparseable audit log line in ${name}`, { error });
+        } catch {
+          skipped++;
           continue;
         }
         const parsed = auditLogEntrySchema.safeParse(json);
         if (!parsed.success) {
-          this.logger.warn(`Invalid audit log line in ${name}`, {
-            error: loggableError(parsed.error),
-          });
+          skipped++;
           continue;
         }
         if (!matchesEventTypeFilter(parsed.data, eventTypes)) continue;
@@ -134,10 +132,14 @@ export class FileAuditLogPersistence implements AuditLogPersistence {
       if (results.length >= limit) break;
     }
 
+    // Lines from older schemas (e.g. tool rows with args) are expected; one summary per read keeps the log quiet.
+    if (skipped > 0) {
+      this.logger.warn("Skipped unreadable audit log lines", { skipped });
+    }
     return results;
   }
 
-  async cleanup(): Promise<void> {
+  private async cleanup(): Promise<void> {
     try {
       const cutoffTime = DateTime.fromJSDate(this.clock.now())
         .minus({ hours: this.retentionHours })
