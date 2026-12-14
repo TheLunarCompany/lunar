@@ -182,6 +182,48 @@ describe("GET /oauth/callback opened directly", () => {
   });
 });
 
+describe("GET /auth/callback", () => {
+  let harness: TestHarness | undefined = undefined;
+
+  beforeAll(async () => {
+    harness = getTestHarness({ targetServers: [] });
+    await harness.initialize();
+  });
+
+  afterAll(async () => {
+    await harness?.shutdown();
+  });
+
+  it("answers 400 to a callback without state", async () => {
+    const response = await fetch(`${MCPX_BASE_URL}/auth/callback?code=x`, {
+      redirect: "manual",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("redirects a valid callback to /oauth/callback with its params", async () => {
+    const response = await fetch(
+      `${MCPX_BASE_URL}/auth/callback?code=the-code&state=the-state`,
+      { redirect: "manual" },
+    );
+
+    const location = new URL(
+      response.headers.get("location") ?? "",
+      MCPX_BASE_URL,
+    );
+    expect({
+      path: location.pathname,
+      code: location.searchParams.get("code"),
+      state: location.searchParams.get("state"),
+    }).toEqual({
+      path: "/oauth/callback",
+      code: "the-code",
+      state: "the-state",
+    });
+  });
+});
+
 const OAUTH_MOCK_SERVER_URL = "http://localhost:9001";
 
 // Helper to control the OAuth mock server

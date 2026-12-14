@@ -76,9 +76,21 @@ export class FileServerConfigManager implements ServerConfigManager {
       }
 
       const config: unknown = JSON.parse(file);
-      const parsed = targetServerConfigSchema.parse(config);
+      const parsed = targetServerConfigSchema.safeParse(config);
+      if (!parsed.success) {
+        this.logger.error(
+          "Failed to read target servers config - Validation Error:",
+          {
+            errorMessage: parsed.error.message,
+            configPath: this.configPath,
+          },
+        );
+        throw new InvalidSchemaError(
+          `Configuration validation failed: ${z.prettifyError(parsed.error)}`,
+        );
+      }
 
-      return Object.entries(parsed.mcpServers).map(([name, config]) => ({
+      return Object.entries(parsed.data.mcpServers).map(([name, config]) => ({
         name,
         ...config,
       }));
@@ -105,21 +117,8 @@ export class FileServerConfigManager implements ServerConfigManager {
         throw new InvalidSchemaError(
           `Configuration file "${env.SERVERS_CONFIG_PATH}" has an invalid JSON format: ${e.message}`,
         );
-      } else if (e instanceof z.ZodError) {
-        // For Zod validation errors, create a simple user-friendly message
-        const userFriendlyMessage = z.prettifyError(e);
-
-        this.logger.error(
-          "Failed to read target servers config - Validation Error:",
-          {
-            errorName: error.name,
-            errorMessage: e.message,
-            configPath: this.configPath,
-          },
-        );
-        throw new InvalidSchemaError(
-          `Configuration validation failed: ${userFriendlyMessage}`,
-        );
+      } else if (e instanceof InvalidSchemaError) {
+        throw e;
       } else {
         // For other errors
         this.logger.error("Failed to read target servers config", error);
@@ -132,11 +131,17 @@ export class FileServerConfigManager implements ServerConfigManager {
 
   writeTargetServers(servers: TargetServer[]): void {
     try {
-      const config = targetServerConfigSchema.parse({
+      const parsed = targetServerConfigSchema.safeParse({
         mcpServers: Object.fromEntries(
           servers.map((server) => [server.name, server]),
         ),
       });
+      if (!parsed.success) {
+        throw new InvalidSchemaError(
+          `Configuration validation failed: ${z.prettifyError(parsed.error)}`,
+        );
+      }
+      const config = parsed.data;
 
       const configDir = path.dirname(this.configPath);
       if (!fs.existsSync(configDir)) {

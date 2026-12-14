@@ -107,8 +107,17 @@ export class HubDownstreamSessionClient implements DownstreamSessionStore {
   ): Promise<void> {
     const socket = this.getSocket();
     if (!socket) return;
+    const outbound = outboundSessionSchema.safeParse(data);
+    if (!outbound.success) {
+      // Not expected: the session data is typed, so only a schema drift breaks it.
+      this.logger.error("Downstream session breaks the outbound schema", {
+        sessionId,
+        error: z.treeifyError(outbound.error),
+      });
+      return;
+    }
     const envelope = wrapInEnvelope({
-      payload: { sessionId, data: outboundSessionSchema.parse(data) },
+      payload: { sessionId, data: outbound.data },
     });
     const raw = await socket.emitWithAck(
       WEBAPP_BOUND_EVENTS.STORE_DOWNSTREAM_SESSION,

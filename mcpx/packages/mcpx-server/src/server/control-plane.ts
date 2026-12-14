@@ -31,13 +31,7 @@ import {
   MissingRequiredEnvError,
   enforceFixedEnvVars,
 } from "../services/env-resolver.js";
-
-// Repeated or nested params (`?code=a&code=b`) are dropped rather than forwarded.
-const oauthCallbackQuerySchema = z.object({
-  code: z.string().optional().catch(undefined),
-  state: z.string().optional().catch(undefined),
-  error: z.string().optional().catch(undefined),
-});
+import { oauthCallbackQuerySchema } from "../model/oauth-callback.js";
 
 function buildTargetServerRequest(
   server: CatalogMCPServerItem,
@@ -637,14 +631,22 @@ export function buildControlPlaneRouter(
   router.get(
     "/auth/callback",
     (req: express.Request, res: express.Response) => {
+      const parseResult = oauthCallbackQuerySchema.safeParse(req.query);
+      if (!parseResult.success) {
+        logger.error("Auth callback failed to parse query", {
+          errors: z.treeifyError(parseResult.error),
+        });
+        res.status(400).send("Invalid query parameters");
+        return;
+      }
       // Redirect to the OAuth callback endpoint with the same query parameters
       const queryParams = new URLSearchParams(
-        Object.entries(oauthCallbackQuerySchema.parse(req.query)).flatMap(
+        Object.entries(parseResult.data).flatMap(
           ([key, value]): [string, string][] => (value ? [[key, value]] : []),
         ),
       );
 
-      const redirectUrl = `/oauth/callback${queryParams.toString() ? "?" + queryParams.toString() : ""}`;
+      const redirectUrl = `/oauth/callback?${queryParams.toString()}`;
       res.redirect(redirectUrl);
     },
   );
