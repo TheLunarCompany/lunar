@@ -7,7 +7,6 @@
     "qs": "6.14.2",
     "axios": "^1.15.2",
     "protobufjs": "7.6.1",
-    "handlebars": "4.7.9",
     "fast-uri": "3.1.2",
     "path-to-regexp": "8.4.0",
     "picomatch": "^4.0.4",
