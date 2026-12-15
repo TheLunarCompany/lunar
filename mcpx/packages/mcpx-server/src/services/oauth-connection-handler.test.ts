@@ -1,14 +1,21 @@
 import { describe, expect, it } from "@jest/globals";
 import { noOpLogger } from "@aigw/core/logging";
-import { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import {
+  discoverAuthorizationServerMetadata,
+  OAuthError,
+  OAuthErrorCode,
+  SdkErrorCode,
+  SdkHttpError,
+  SseError,
+  UnauthorizedError,
+} from "@modelcontextprotocol/client";
+import { OAuthTokens, Transport } from "@modelcontextprotocol/server";
 import {
   McpxOAuthProviderI,
   OAuthProviderType,
 } from "../oauth-providers/model.js";
 import { OAuthSessionManagerI } from "../server/oauth-session-manager.js";
 import { ExtendedClientBuilderI, ExtendedClientI } from "./client-extension.js";
-import { InvalidGrantError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import {
   describeClientIdentity,
   ExistingTokensResult,
@@ -17,7 +24,6 @@ import {
   OAuthConnectionHandler,
   OAuthDiscovery,
 } from "./oauth-connection-handler.js";
-import { discoverAuthorizationServerMetadata } from "@modelcontextprotocol/sdk/client/auth.js";
 import { PublishedClientMetadata } from "@mcpx/toolkit-core/oauth";
 import { StaticOAuthProvider } from "../oauth-providers/static.js";
 import { DcrOAuthProvider } from "../oauth-providers/dcr.js";
@@ -32,18 +38,37 @@ type AuthorizationServerMeta = Awaited<
 
 describe("OAuthConnectionHandler", () => {
   describe(".isAuthenticationError", () => {
-    it("should return true for 401 status in response", () => {
-      const error = { response: { status: 401 } };
+    it("should return true for an UnauthorizedError", () => {
+      expect(isAuthenticationError(new UnauthorizedError())).toBe(true);
+    });
+
+    it("should return true for an SdkHttpError 401", () => {
+      const error = new SdkHttpError(
+        SdkErrorCode.ClientHttpAuthentication,
+        "Server returned 401 after re-authentication",
+        { status: 401 },
+      );
       expect(isAuthenticationError(error)).toBe(true);
     });
 
-    it("should return true for direct 401 status", () => {
-      const error = { status: 401 };
+    it("should return true for a 401 from a client with no auth provider", () => {
+      const error = new SdkHttpError(
+        SdkErrorCode.ClientHttpNotImplemented,
+        'Error POSTing to endpoint: {"error":"invalid_token"}',
+        { status: 401 },
+      );
       expect(isAuthenticationError(error)).toBe(true);
     });
 
-    it("should return true for 401 code", () => {
-      const error = { code: 401 };
+    it("should return true for an SseError 401", () => {
+      const error = new SseError(
+        401,
+        "Unauthorized",
+        Object.assign(new Event("error"), {
+          code: 401,
+          message: "Unauthorized",
+        }),
+      );
       expect(isAuthenticationError(error)).toBe(true);
     });
 
@@ -74,35 +99,33 @@ describe("OAuthConnectionHandler", () => {
     });
 
     it("should return false for an invalid_grant (handled by isInvalidGrantError)", () => {
-      expect(isAuthenticationError(new InvalidGrantError("dead token"))).toBe(
-        false,
-      );
+      expect(
+        isAuthenticationError(
+          new OAuthError(OAuthErrorCode.InvalidGrant, "dead token"),
+        ),
+      ).toBe(false);
     });
   });
 
   describe(".isInvalidGrantError", () => {
     it("should return true for an InvalidGrantError instance", () => {
       expect(
-        isInvalidGrantError(new InvalidGrantError("Invalid refresh token")),
+        isInvalidGrantError(
+          new OAuthError(OAuthErrorCode.InvalidGrant, "Invalid refresh token"),
+        ),
       ).toBe(true);
     });
 
-    it("should return true for an object with errorCode invalid_grant", () => {
-      expect(isInvalidGrantError({ errorCode: "invalid_grant" })).toBe(true);
+    it("should return false for a plain object shaped like an invalid_grant", () => {
+      expect(isInvalidGrantError({ error: "invalid_grant" })).toBe(false);
     });
 
-    it("should return true for an OAuth error body with error invalid_grant", () => {
-      expect(isInvalidGrantError({ error: "invalid_grant" })).toBe(true);
-    });
-
-    it("should return true when name is InvalidGrantError", () => {
-      expect(isInvalidGrantError({ name: "InvalidGrantError" })).toBe(true);
-    });
-
-    it("should return true for a message containing invalid_grant", () => {
+    it("should return false for an OAuthError with another code", () => {
       expect(
-        isInvalidGrantError({ message: "token request failed: invalid_grant" }),
-      ).toBe(true);
+        isInvalidGrantError(
+          new OAuthError(OAuthErrorCode.InvalidClient, "bad client"),
+        ),
+      ).toBe(false);
     });
 
     it("should return false for a 401 / transport error", () => {
@@ -250,7 +273,10 @@ describe("OAuthConnectionHandler", () => {
         await expect(
           handler.completeOAuth({
             serverName: TEST_SERVER_NAME,
-            authorizationCode: TEST_AUTH_CODE,
+            completion: {
+              kind: "authorization-code",
+              authorizationParams: { code: TEST_AUTH_CODE },
+            },
           }),
         ).rejects.toThrow(
           `No pending OAuth flow for server: ${TEST_SERVER_NAME}`,
@@ -648,9 +674,11 @@ describe("OAuthConnectionHandler", () => {
 
         it("reports rate-limited for a 429 and keeps the tokens", async () => {
           const { handler, deletedTokensFor } = buildHandler(
-            Object.assign(new Error("HTTP 429: Too Many Requests"), {
-              code: 429,
-            }),
+            new SdkHttpError(
+              SdkErrorCode.ClientHttpNotImplemented,
+              "HTTP 429: Too Many Requests",
+              { status: 429 },
+            ),
           );
 
           const result = await handler.safeTryWithExistingTokens(remoteServer);
@@ -661,7 +689,7 @@ describe("OAuthConnectionHandler", () => {
 
         it("deletes the tokens for a 401", async () => {
           const { handler, deletedTokensFor } = buildHandler(
-            Object.assign(new Error("HTTP 401: Unauthorized"), { code: 401 }),
+            Object.assign(new UnauthorizedError()),
           );
 
           await handler.safeTryWithExistingTokens(remoteServer);
@@ -671,7 +699,7 @@ describe("OAuthConnectionHandler", () => {
 
         it("deletes the tokens for an invalid_grant", async () => {
           const { handler, deletedTokensFor } = buildHandler(
-            new InvalidGrantError("dead refresh token"),
+            new OAuthError(OAuthErrorCode.InvalidGrant, "dead refresh token"),
           );
 
           await handler.safeTryWithExistingTokens(remoteServer);

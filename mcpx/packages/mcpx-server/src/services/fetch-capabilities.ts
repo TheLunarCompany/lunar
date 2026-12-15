@@ -1,6 +1,6 @@
 import { loggableError } from "@aigw/core/logging";
 import { Logger } from "winston";
-import { Prompt, PromptMessage } from "@modelcontextprotocol/sdk/types.js";
+import { Prompt, PromptMessage } from "@modelcontextprotocol/server";
 import { env } from "../env.js";
 import {
   ServerCapabilities,

@@ -33,7 +33,7 @@ function getTargetServerConnectionError(server: TargetServer): string | null {
     return null;
   }
 
-  return server.state.error?.name === "McpError"
+  return server.state.error?.name === "ProtocolError"
     ? "Failed to initiate server: inspect logs for more details"
     : server.state.error?.message || "Connection failed";
 }

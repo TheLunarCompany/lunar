@@ -7,7 +7,7 @@ import { MarkdownContent } from "@/components/MarkdownContent";
 import { Copy, Edit, Settings, Trash2, X } from "lucide-react";
 import HierarchyBadge from "@/components/HierarchyBadge";
 import { useDomainIcon } from "@/hooks/useDomainIcon";
-import { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Tool } from "@modelcontextprotocol/server";
 import type { AppConfig, ToolExtensionParamsRecord } from "@mcpx/shared-model";
 import type { ToolAnnotations } from "@/types";
 

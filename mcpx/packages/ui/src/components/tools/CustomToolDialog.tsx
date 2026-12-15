@@ -10,7 +10,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { JsonSchemaType } from "@/utils/jsonUtils";
 import { ExtensionDescription } from "@mcpx/shared-model";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { Tool } from "@modelcontextprotocol/server";
 
 type ProviderLike = {
   name: string;

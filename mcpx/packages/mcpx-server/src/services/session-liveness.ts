@@ -1,7 +1,6 @@
 import { loggableError } from "@aigw/core/logging";
 import { Logger } from "winston";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { EmptyResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Server } from "@modelcontextprotocol/server";
 import { Clock } from "@aigw/core/time";
 import {
   isInvalidResponseFormatError,
@@ -412,9 +411,12 @@ export class SessionLivenessManager {
       }
       running = true;
       try {
-        await server.request({ method: "ping" }, EmptyResultSchema, {
-          timeout: pingTimeoutMs,
-        });
+        await server.request(
+          { method: "ping" },
+          {
+            timeout: pingTimeoutMs,
+          },
+        );
         if (stopped) return;
         this.recordPingAnswered(sessionId);
       } catch (error) {

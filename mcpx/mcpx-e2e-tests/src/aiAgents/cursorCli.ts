@@ -4,8 +4,7 @@ import { promisify } from 'util';
 import { ChildProcess, execFile, spawn, type ExecFileException } from 'child_process';
 import fs from 'fs';
 import { setTimeout as delay } from 'timers/promises';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { CursorCliAgentRequirement } from '../types';
 import { AiAgentController, AgentPreparationResult } from './types';
 import {

@@ -5,10 +5,8 @@ import {
   WEBAPP_BOUND_EVENTS,
   wrapInEnvelope,
 } from "@mcpx/webapp-protocol/messages";
-import {
-  OAuthClientInformationFull,
-  OAuthClientInformationFullSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/core";
+import { OAuthClientInformationFull } from "@modelcontextprotocol/server";
 import { Logger } from "winston";
 import {
   OAuthTokenStoreI,

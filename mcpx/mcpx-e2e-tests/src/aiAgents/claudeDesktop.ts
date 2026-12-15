@@ -5,10 +5,9 @@ import { promisify } from 'util';
 import { execFile } from 'child_process';
 import axios from 'axios';
 import { setTimeout as delay } from 'timers/promises';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { ClaudeDesktopAgentRequirement } from '../types';
 import { AiAgentController, AgentPreparationResult } from './types';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const execFileAsync = promisify(execFile);
 

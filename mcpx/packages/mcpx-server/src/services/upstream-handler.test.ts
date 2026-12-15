@@ -31,6 +31,7 @@ import { TargetServerConnectionFactory } from "./target-server-connection-factor
 import { ToolTokenEstimator } from "./tool-token-estimator.js";
 import { isBlockedByAdmin } from "./target-client-types.js";
 import { UpstreamHandler } from "./upstream-handler.js";
+import { SdkErrorCode, SdkHttpError } from "@modelcontextprotocol/client";
 
 const SERVER_NAME = "gitlab";
 const RECONNECT_BASE_DELAY_MS = 30_000;
@@ -42,9 +43,11 @@ const remoteServer: TargetServer = {
 };
 
 function rateLimitError(): Error {
-  return Object.assign(new Error("Streamable HTTP error: Too Many Requests"), {
-    code: 429,
-  });
+  return new SdkHttpError(
+    SdkErrorCode.ClientHttpNotImplemented,
+    "Streamable HTTP error: Too Many Requests",
+    { status: 429 },
+  );
 }
 
 function unauthorizedError(): Error {
@@ -325,7 +328,7 @@ describe("UpstreamHandler rate limit handling", () => {
       await expect(
         h.handler.completeOAuthByState({
           state: "unknown-state",
-          code: "code",
+          authorizationParams: { code: "code" },
         }),
       ).resolves.toBe("unknown-state");
     });
@@ -337,7 +340,10 @@ describe("UpstreamHandler rate limit handling", () => {
       await h.handler.addClient(remoteServer);
 
       await expect(
-        h.handler.completeOAuthByState({ state: "state", code: "code" }),
+        h.handler.completeOAuthByState({
+          state: "state",
+          authorizationParams: { code: "code" },
+        }),
       ).resolves.toBe("completed");
     });
 
@@ -450,7 +456,10 @@ describe("UpstreamHandler rate limit handling", () => {
       expect(h.stateOf()).toBe("pending-auth");
       h.completeOAuth.resolves(clientRateLimitedOnToolsList());
 
-      await h.handler.completeOAuthByState({ state: "state", code: "code" });
+      await h.handler.completeOAuthByState({
+        state: "state",
+        authorizationParams: { code: "code" },
+      });
 
       expect(h.stateOf()).toBe("pending-auth");
       expect(jest.getTimerCount()).toBe(h.baselineTimers);

@@ -253,7 +253,10 @@ describe("A server that connects while the Hub is away", () => {
     const state = new URL(authorizationUrl).searchParams.get("state");
     if (!state) throw new Error(`No state in ${authorizationUrl}`);
     await expect(
-      upstreamHandler.completeOAuthByState({ state, code: "not-a-code" }),
+      upstreamHandler.completeOAuthByState({
+        state,
+        authorizationParams: { code: "not-a-code" },
+      }),
     ).rejects.toThrow();
 
     expect(await readState(harness)).toBe("connection-failed");

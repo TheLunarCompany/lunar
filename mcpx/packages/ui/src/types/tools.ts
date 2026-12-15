@@ -1,4 +1,4 @@
-import { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Tool } from "@modelcontextprotocol/server";
 import { ToolExtensionParamsRecord } from "@mcpx/shared-model";
 
 export type ToolAnnotations = {

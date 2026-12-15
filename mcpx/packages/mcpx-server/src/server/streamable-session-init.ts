@@ -1,4 +1,4 @@
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 
 const sdkTransportInternalsSchema = z.object({
@@ -17,7 +17,7 @@ function hasSdkTransportInternals(
 }
 
 export function markSessionInitialized(
-  transport: StreamableHTTPServerTransport,
+  transport: NodeStreamableHTTPServerTransport,
   sessionId: string,
 ): void {
   const internals: unknown = transport;

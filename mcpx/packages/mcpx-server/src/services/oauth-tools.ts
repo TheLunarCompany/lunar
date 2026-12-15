@@ -1,4 +1,4 @@
-import { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResult, Tool } from "@modelcontextprotocol/server";
 import { normalizeServerName } from "@mcpx/toolkit-core/data";
 import { NotAllowedError, NotFoundError } from "../errors.js";
 import { InitiateOAuthResult } from "./oauth-connection-handler.js";

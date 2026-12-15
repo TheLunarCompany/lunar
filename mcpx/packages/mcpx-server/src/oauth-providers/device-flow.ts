@@ -3,7 +3,7 @@ import {
   OAuthClientInformationFull,
   OAuthClientMetadata,
   OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/server";
 import { StaticOAuthProvider as StaticOAuthProviderConfig } from "@mcpx/shared-model";
 import { DateTime, Duration, Interval } from "luxon";
 import { randomUUID } from "node:crypto";

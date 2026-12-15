@@ -8,9 +8,7 @@ import {
 import dotenv from "dotenv";
 import { Tool } from "@anthropic-ai/sdk/resources/messages/messages.mjs";
 import readline from "readline/promises";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {   Client, StreamableHTTPClientTransport, Transport, } from '@modelcontextprotocol/client';
 dotenv.config();
 
 const MODEL_ID = process.env.GEMINI_MODEL_ID || "gemini-2.0-flash-exp";

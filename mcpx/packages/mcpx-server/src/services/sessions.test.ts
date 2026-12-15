@@ -1,12 +1,16 @@
 import { CloseSessionReason, SessionsManager } from "./sessions.js";
 import { SystemStateTracker } from "./system-state.js";
 import { McpxSession } from "../model/sessions.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import {
+  Server,
+  Transport,
+  ProtocolError,
+  ProtocolErrorCode,
+  SdkErrorCode,
+  SdkError,
+} from "@modelcontextprotocol/server";
 import { noOpLogger } from "@aigw/core/logging";
 import { ManualClock } from "@aigw/core/time";
-import { ZodError } from "zod/v4";
 import {
   DownstreamSessionStore,
   PersistedDownstreamSessionEntry,
@@ -282,7 +286,10 @@ describe("SessionsManager", () => {
     const sessionId = "no-ping-session";
     const session = createMockSession({
       ping: async () => {
-        throw new McpError(ErrorCode.MethodNotFound, "Method not found: ping");
+        throw new ProtocolError(
+          ProtocolErrorCode.MethodNotFound,
+          "Method not found: ping",
+        );
       },
     });
 
@@ -311,7 +318,10 @@ describe("SessionsManager", () => {
     const sessionId = "runtime-no-ping";
     const session = createMockSession({
       ping: async () => {
-        throw new McpError(ErrorCode.MethodNotFound, "Method not found: ping");
+        throw new ProtocolError(
+          ProtocolErrorCode.MethodNotFound,
+          "Method not found: ping",
+        );
       },
     });
     await sessionsManager.addSession(sessionId, session);
@@ -493,7 +503,10 @@ describe("SessionsManager", () => {
     // A wrong-shape ping result surfaces as a ZodError: unsupported, not a miss.
     const session = createMockSession({
       ping: async () => {
-        throw new ZodError([]);
+        throw new SdkError(
+          SdkErrorCode.InvalidResult,
+          "Invalid result for ping: not an object",
+        );
       },
     });
     await sessionsManager.addSession(sessionId, session);
@@ -542,7 +555,7 @@ describe("SessionsManager", () => {
       sessionId,
       createMockSession({
         ping: async () => {
-          throw new McpError(ErrorCode.RequestTimeout, "Request timed out");
+          throw new SdkError(SdkErrorCode.RequestTimeout, "Request timed out");
         },
       }),
     );

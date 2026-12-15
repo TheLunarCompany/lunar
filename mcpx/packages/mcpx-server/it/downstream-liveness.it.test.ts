@@ -1,5 +1,4 @@
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { PingRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { withAsyncPolling } from "@aigw/core/time";
 import { resetEnv } from "../src/env.js";
 import { getTestHarness, MCPX_BASE_URL, TestHarness } from "./utils.js";
@@ -95,7 +94,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
     // out on a genuine miss instead of detecting "unsupported".
     let hang = false;
     let answered = 0;
-    harness.client.setRequestHandler(PingRequestSchema, () => {
+    harness.client.setRequestHandler("ping", () => {
       if (hang) return new Promise(() => {});
       answered += 1;
       return {};
@@ -124,10 +123,7 @@ describe("Downstream (client) liveness over streamableHttp", () => {
     const sessionId = harness.client.transport?.sessionId;
     if (!sessionId) throw new Error("client did not receive a session id");
 
-    harness.client.setRequestHandler(
-      PingRequestSchema,
-      () => new Promise(() => {}),
-    );
+    harness.client.setRequestHandler("ping", () => new Promise(() => {}));
 
     const unresponsive = await withAsyncPolling({
       maxAttempts: 50,

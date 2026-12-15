@@ -1,4 +1,4 @@
-import { Prompt, Resource, Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Prompt, Resource, Tool } from "@modelcontextprotocol/server";
 import { Logger } from "winston";
 import { stringifyEq } from "@aigw/core/data";
 import { safeEmit } from "./capability-notifications.js";

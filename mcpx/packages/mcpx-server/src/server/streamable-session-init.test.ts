@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { AddressInfo } from "node:net";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { McpServer } from "@modelcontextprotocol/server";
 import { markSessionInitialized } from "./streamable-session-init.js";
 
 // Pins the SDK behavior that session restoration depends on, so an SDK bump
@@ -18,7 +18,7 @@ describe("markSessionInitialized", () => {
   async function startServer(params: {
     markInitialized: boolean;
   }): Promise<string> {
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: () => sessionId,
       enableJsonResponse: true,
     });
@@ -83,7 +83,7 @@ describe("markSessionInitialized", () => {
   });
 
   it("throws when the transport does not have the expected SDK internals", () => {
-    const notATransport = {} as StreamableHTTPServerTransport;
+    const notATransport = {} as NodeStreamableHTTPServerTransport;
 
     expect(() => markSessionInitialized(notATransport, sessionId)).toThrow(
       "MCP SDK transport internals changed",

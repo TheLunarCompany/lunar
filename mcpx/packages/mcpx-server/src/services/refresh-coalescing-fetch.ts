@@ -1,5 +1,5 @@
-import { OAuthTokensSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { FetchLike } from "@modelcontextprotocol/server";
+import { OAuthTokensSchema } from "@modelcontextprotocol/core";
 import { Clock, systemClock } from "@aigw/core/time";
 import { Logger } from "winston";
 

@@ -3,8 +3,7 @@ import os from 'os';
 import path from 'path';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { GeminiCliAgentRequirement } from '../types';
 import { AgentPreparationResult, AgentToolCallOptions, ToolCallableAgentController } from './types';
 
@@ -283,17 +282,18 @@ export class GeminiCliController implements ToolCallableAgentController {
       });
       console.log('[gemini fallback time result]', JSON.stringify(result));
 
+      const structured = result?.structuredContent;
+      if (typeof structured === 'object' && structured !== null) {
+        if ('datetime' in structured && typeof structured.datetime === 'string') {
+          isoDatetime = structured.datetime;
+        }
+        if ('timezone' in structured && typeof structured.timezone === 'string') {
+          zoneLabel = structured.timezone;
+        }
+      }
+
       const content = Array.isArray(result?.content) ? result.content : [];
       for (const item of content) {
-        if (item?.type === 'json' && item?.json && typeof item.json === 'object') {
-          const json = item.json as Record<string, unknown>;
-          if (typeof json['datetime'] === 'string') {
-            isoDatetime = json['datetime'];
-          }
-          if (typeof json['timezone'] === 'string') {
-            zoneLabel = json['timezone'];
-          }
-        }
         if (item?.type === 'text' && typeof item?.text === 'string') {
           const match = item.text.match(/(\d{1,2}:\d{2}).*\(([^)]+)\)/);
           if (match) {

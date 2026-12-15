@@ -4,11 +4,7 @@ import {
   prepareForSystemState,
   prepareError,
 } from "./prepare-for-system-state.js";
-import {
-  Prompt,
-  PromptMessage,
-  Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+import { Prompt, PromptMessage, Tool } from "@modelcontextprotocol/server";
 
 const stubEstimateTokens = () => 42;
 

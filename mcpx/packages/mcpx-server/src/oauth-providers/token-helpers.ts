@@ -1,4 +1,4 @@
-import { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthTokens } from "@modelcontextprotocol/server";
 import { Clock, systemClock } from "@aigw/core/time";
 import { Logger } from "winston";
 import { StoredTokens } from "../services/oauth-token-store.js";

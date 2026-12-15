@@ -1,4 +1,4 @@
-import type { PromptMessage, Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { PromptMessage, Tool } from "@modelcontextprotocol/server";
 import type {
   TargetServerState,
   ToolExtensionParamsRecord,

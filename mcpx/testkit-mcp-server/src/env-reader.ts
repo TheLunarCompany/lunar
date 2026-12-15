@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 
 function createEnvReaderServer(): McpServer {
@@ -13,7 +13,7 @@ function createEnvReaderServer(): McpServer {
     {
       title: "Get Environment Variable",
       description: "Returns the value of a specified environment variable",
-      inputSchema: { name: z.string() },
+      inputSchema: z.object({ name: z.string() }),
     },
     async ({ name }) => {
       const value = process.env[name];

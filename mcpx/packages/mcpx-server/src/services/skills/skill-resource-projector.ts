@@ -2,7 +2,7 @@ import {
   GetPromptResult,
   Prompt,
   Resource,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { Skill } from "@mcpx/shared-model";
 import { Logger } from "winston";
 import { stringify as stringifyYaml } from "yaml";

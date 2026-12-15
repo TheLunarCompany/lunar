@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CustomToolDialog } from "./CustomToolDialog";
 import { fn } from "@storybook/test";
 
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { Tool } from "@modelcontextprotocol/server";
 
 type ProviderLike = {
   name: string;

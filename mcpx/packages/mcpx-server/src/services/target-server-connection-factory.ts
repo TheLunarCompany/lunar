@@ -1,10 +1,12 @@
 import { compactRecord } from "@aigw/core/data";
 import { loggableError } from "@aigw/core/logging";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import {
+  Client,
+  SSEClientTransport,
+  StreamableHTTPClientTransport,
+  Transport,
+} from "@modelcontextprotocol/client";
 import { Logger } from "winston";
 import {
   DIND_DISABLED_MESSAGE,
@@ -33,7 +35,6 @@ import {
   resolveHeadersValues,
 } from "./target-server-env-resolution.js";
 import { BehaviorServiceI, BehaviorSetting } from "./behavior-service.js";
-import { PaginatedClient } from "./paginated-client.js";
 
 /**
  * Factory for creating connections to different types of target MCP servers
@@ -242,7 +243,7 @@ function inheritedProcessEnv(): Record<string, string> {
 }
 
 export function buildClient(targetServiceName: string): Client {
-  return new PaginatedClient({
+  return new Client({
     name: `mcpx::${targetServiceName}`,
     version: "1.0.0",
   });

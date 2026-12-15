@@ -1,10 +1,12 @@
 import {
   CallToolRequest,
-  ErrorCode,
-  McpError,
+  ProtocolError,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+  ProtocolErrorCode,
+  SdkHttpError,
+  SdkErrorCode,
+  SdkError,
+} from "@modelcontextprotocol/client";
 import {
   ExtendedClient,
   extractToolParameters,
@@ -16,12 +18,7 @@ import {
   pagesOf,
   startUpstream,
 } from "../testkit/paginated-upstream.js";
-import { ZodError } from "zod/v4";
-
-import {
-  ExtensionDescription,
-  ServiceToolExtensions,
-} from "../model/config/tool-extensions.js";
+import { ServiceToolExtensions } from "../model/config/tool-extensions.js";
 
 describe("extractToolParameters", () => {
   it("should return empty array when inputSchema has no properties", () => {
@@ -170,26 +167,18 @@ describe("ExtendedClient", () => {
     expect(childTool?.inputSchema.properties!["foo"]).toEqual(
       originalClientTools.tools[0]?.inputSchema.properties!["foo"],
     );
-    const extendedBarProperty = childTool?.inputSchema.properties!["bar"] as {
-      type: string;
-      description: ExtensionDescription;
-    };
-    expect(extendedBarProperty.type).toEqual("number");
-    expect(extendedBarProperty.description).toEqual(
-      "Original description for bar. Note: This parameter is ignored - it is hardcoded to be 42. Pass an empty string for this parameter.",
-    );
+
+    expect(childTool?.inputSchema.properties?.["bar"]).toEqual({
+      type: "number",
+      description:
+        "Original description for bar. Note: This parameter is ignored - it is hardcoded to be 42. Pass an empty string for this parameter.",
+    });
 
     // Check the override object for 'baz'
-    const extendedBazProperty = childTool?.inputSchema.properties!["baz"] as
-      | {
-          type: string;
-          description: ExtensionDescription;
-        }
-      | undefined;
-    expect(extendedBazProperty).toBeDefined();
-    expect(extendedBazProperty!.description).toEqual(
-      "Completely new description for baz",
-    );
+    expect(childTool?.inputSchema.properties?.["baz"]).toEqual({
+      type: "string",
+      description: "Completely new description for baz",
+    });
   });
 
   it("calls original parent tool with overridden param", async () => {
@@ -561,7 +550,10 @@ describe("ExtendedClient.isAlive", () => {
 
   it("returns null when server returns MethodNotFound (-32601) as McpError — ping not supported, server is alive", async () => {
     const client = mockOriginalClientWithPing(async () => {
-      throw new McpError(ErrorCode.MethodNotFound, "Method not found");
+      throw new ProtocolError(
+        ProtocolErrorCode.MethodNotFound,
+        "Method not found",
+      );
     });
     const extendedClient = new ExtendedClient(
       "test",
@@ -591,7 +583,10 @@ describe("ExtendedClient.isAlive", () => {
     let pingCallCount = 0;
     const client = mockOriginalClientWithPing(async () => {
       pingCallCount++;
-      throw new McpError(ErrorCode.MethodNotFound, "Method not found");
+      throw new ProtocolError(
+        ProtocolErrorCode.MethodNotFound,
+        "Method not found",
+      );
     });
     const extendedClient = new ExtendedClient(
       "test",
@@ -609,7 +604,10 @@ describe("ExtendedClient.isAlive", () => {
 
   it("returns null when server returns a ZodError — server is reachable but response does not match the schema", async () => {
     const client = mockOriginalClientWithPing(async () => {
-      throw new ZodError([]);
+      throw new SdkError(
+        SdkErrorCode.InvalidResult,
+        "Invalid result for ping: not an object",
+      );
     });
     const extendedClient = new ExtendedClient(
       "test",
@@ -624,7 +622,10 @@ describe("ExtendedClient.isAlive", () => {
     let pingCallCount = 0;
     const client = mockOriginalClientWithPing(async () => {
       pingCallCount++;
-      throw new ZodError([]);
+      throw new SdkError(
+        SdkErrorCode.InvalidResult,
+        "Invalid result for ping: not an object",
+      );
     });
     const extendedClient = new ExtendedClient(
       "test",
@@ -659,9 +660,10 @@ describe("ExtendedClient.isAlive", () => {
 
   it("returns null when the server answers 429 — rate limited means alive", async () => {
     const client = mockOriginalClientWithPing(async () => {
-      throw new StreamableHTTPError(
-        429,
+      throw new SdkHttpError(
+        SdkErrorCode.ClientHttpNotImplemented,
         "Error POSTing to endpoint: Rate limit exceeded",
+        { status: 429, statusText: "Too Many Requests" },
       );
     });
     const extendedClient = new ExtendedClient(
@@ -677,9 +679,10 @@ describe("ExtendedClient.isAlive", () => {
     let pingCallCount = 0;
     const client = mockOriginalClientWithPing(async () => {
       pingCallCount++;
-      throw new StreamableHTTPError(
-        429,
+      throw new SdkHttpError(
+        SdkErrorCode.ClientHttpNotImplemented,
         "Error POSTing to endpoint: Rate limit exceeded",
+        { status: 429 },
       );
     });
     const extendedClient = new ExtendedClient(
@@ -698,7 +701,11 @@ describe("ExtendedClient.isAlive", () => {
 
   it("returns an Error when the server answers 500 — only 429 is treated as alive", async () => {
     const client = mockOriginalClientWithPing(async () => {
-      throw new StreamableHTTPError(500, "Error POSTing to endpoint: boom");
+      throw new SdkHttpError(
+        SdkErrorCode.ClientHttpNotImplemented,
+        "Error POSTing to endpoint: boom",
+        { status: 500 },
+      );
     });
     const extendedClient = new ExtendedClient(
       "test",

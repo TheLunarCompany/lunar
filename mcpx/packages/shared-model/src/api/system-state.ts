@@ -1,8 +1,4 @@
-import type {
-  Prompt,
-  PromptMessage,
-  Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+import type { Prompt, PromptMessage, Tool } from "@modelcontextprotocol/server";
 import { z } from "zod/v4";
 
 // Currently, describe the state of the system - for a single MCPX instance

@@ -639,9 +639,10 @@ export function buildControlPlaneRouter(
         res.status(400).send("Invalid query parameters");
         return;
       }
+      const { kind: _kind, ...callbackParams } = parseResult.data;
       // Redirect to the OAuth callback endpoint with the same query parameters
       const queryParams = new URLSearchParams(
-        Object.entries(parseResult.data).flatMap(
+        Object.entries(callbackParams).flatMap(
           ([key, value]): [string, string][] => (value ? [[key, value]] : []),
         ),
       );

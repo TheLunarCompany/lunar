@@ -135,7 +135,7 @@ describe.each([
 
       expect(result.status).toBe(400);
       expect(callback.searchParams.get("error")).toBe(authorizationError);
-      expect(await result.text()).toContain("did not authorize the connection");
+      expect(await result.text()).toContain("Authorization Failed");
       expect(await readServerStateType(serverName)).toBe("pending-auth");
     }, 30_000);
 
@@ -179,6 +179,12 @@ describe("GET /oauth/callback opened directly", () => {
     const response = await fetch(`${MCPX_BASE_URL}/oauth/callback?${query}`);
 
     expect(await response.text()).not.toContain(injected);
+  });
+
+  it("rejects a callback without state", async () => {
+    const response = await fetch(`${MCPX_BASE_URL}/oauth/callback?code=x`);
+
+    expect(response.status).toBe(400);
   });
 });
 

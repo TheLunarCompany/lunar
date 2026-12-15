@@ -9,7 +9,7 @@ import {
   UsageStatsTargetServerInput,
 } from "@mcpx/webapp-protocol/messages";
 import { SystemState, TargetServer } from "@mcpx/shared-model";
-import type { PromptMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { PromptMessage } from "@modelcontextprotocol/server";
 import {
   fitUsageStatsToBudget,
   TrimmedUsageStats,

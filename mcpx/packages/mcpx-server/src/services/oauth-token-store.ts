@@ -1,8 +1,8 @@
+import { OAuthTokensSchema } from "@modelcontextprotocol/core";
 import {
   OAuthClientInformationFull,
   OAuthTokens,
-  OAuthTokensSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/server";
 import z from "zod/v4";
 
 export type StoredTokens = OAuthTokens & { expires_at?: number };

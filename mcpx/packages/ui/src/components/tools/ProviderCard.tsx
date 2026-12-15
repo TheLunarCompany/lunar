@@ -5,7 +5,7 @@ import { TargetServer } from "@mcpx/shared-model";
 import { useDomainIcon } from "@/hooks/useDomainIcon";
 import { Button } from "@/components/ui/button";
 import { useServerInactive } from "@/hooks/useServerInactive";
-import { Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
+import { Tool as McpTool } from "@modelcontextprotocol/server";
 import type { ToolAnnotations } from "@/types";
 import { ServerStatusBadge } from "@/components/dashboard/ServerStatusBadge";
 import { getMcpServerStatusFromTargetServer } from "@/components/dashboard/helpers";

@@ -80,6 +80,7 @@ import {
   TargetClientUpsert,
 } from "./target-client-connector.js";
 import { UpstreamWatchdog } from "./upstream-watchdog.js";
+import { AuthorizationResponse } from "../model/oauth-callback.js";
 
 export interface UpstreamHandlerConfig {
   pingIntervalMs: number;
@@ -801,9 +802,9 @@ export class UpstreamHandler
    */
   async completeOAuthByState(props: {
     state: string;
-    code: string;
+    authorizationParams: AuthorizationResponse;
   }): Promise<CompleteOAuthOutcome> {
-    const { state, code } = props;
+    const { state, authorizationParams } = props;
     const serverName = this.oauthConnectionHandler.getServerNameByState(state);
     if (!serverName) {
       return "unknown-state";
@@ -812,7 +813,7 @@ export class UpstreamHandler
     try {
       await this.completeOAuthForServer({
         targetServerName: serverName,
-        authorizationCode: code,
+        authorizationParams,
       });
       return "completed";
     } finally {
@@ -822,9 +823,9 @@ export class UpstreamHandler
 
   private async completeOAuthForServer(props: {
     targetServerName: string;
-    authorizationCode: string;
+    authorizationParams: AuthorizationResponse;
   }): Promise<void> {
-    const { targetServerName, authorizationCode } = props;
+    const { targetServerName, authorizationParams } = props;
     const client = this._clientsByService.get(
       normalizeServerName(targetServerName),
     );
@@ -842,7 +843,7 @@ export class UpstreamHandler
     try {
       const extendedClient = await this.oauthConnectionHandler.completeOAuth({
         serverName: targetServerName,
-        authorizationCode,
+        completion: { kind: "authorization-code", authorizationParams },
       });
 
       this.logger.info("OAuth connection established", { targetServerName });

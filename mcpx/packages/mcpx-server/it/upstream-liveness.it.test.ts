@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { McpServer } from "@modelcontextprotocol/server";
 import express from "express";
 import { createServer } from "http";
 import { AddressInfo } from "net";
@@ -56,11 +56,11 @@ async function startUpstream(options: UpstreamOptions): Promise<Upstream> {
     const mcp = new McpServer({ name: options.name, version: "1.0.0" });
     mcp.registerTool(
       "echo",
-      { inputSchema: { message: z.string() } },
+      { inputSchema: z.object({ message: z.string() }) },
       async ({ message }) => ({ content: [{ type: "text", text: message }] }),
     );
     if (!options.withPing) mcp.server.removeRequestHandler("ping");
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
     res.on("close", () => void transport.close());

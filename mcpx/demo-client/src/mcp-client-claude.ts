@@ -3,11 +3,9 @@ import {
   MessageParam,
   Tool,
 } from "@anthropic-ai/sdk/resources/messages/messages.mjs";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import dotenv from "dotenv";
 import readline from "readline/promises";
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import {   Client, StreamableHTTPClientTransport, Transport, } from '@modelcontextprotocol/client';
 
 
 dotenv.config();

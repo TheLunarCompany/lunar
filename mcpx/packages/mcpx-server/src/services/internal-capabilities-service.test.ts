@@ -4,7 +4,7 @@ import {
   Prompt,
   Resource,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { CapabilityRegistry, tagTools } from "./capability-registry.js";
 import {
   ActivePrompt,

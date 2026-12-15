@@ -1,7 +1,8 @@
 // src/playwrightMcp.ts
 import http, { IncomingMessage, ServerResponse } from 'http';
 import { AddressInfo } from 'net';
-import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { randomUUID } from 'crypto';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 
 /** Handle returned to testRunner so it can shut the server down. */
 export interface PlaywrightMcpHandle {
@@ -13,9 +14,7 @@ export interface PlaywrightMcpHandle {
 /**
  * Start an in-process Playwright-MCP server.
  *  • Binds on 127.0.0.1:0  (OS chooses a free port)
- *  • Exposes one route  /messages
- *      – GET  → opens SSE stream
- *      – POST → delivers JSON-RPC command via same transport
+ *  • Exposes one route  /mcp  (Streamable HTTP, one stateful session)
  */
 export async function startPlaywrightMcp(): Promise<PlaywrightMcpHandle> {
   /* ── 1.  Create bare HTTP server on a free port ─────────────────── */
@@ -39,63 +38,35 @@ export async function startPlaywrightMcp(): Promise<PlaywrightMcpHandle> {
     capabilities: ['tabs'],
   });
 
-  /* ── 4.  One SSE transport shared for the whole session ─────────── */
-  let transport: SSEServerTransport | undefined;
+  /* ── 4.  One Streamable HTTP transport for the whole session ────── */
+  // The transport reads the request body itself and routes GET / POST / DELETE.
+  const transport = new NodeStreamableHTTPServerTransport({
+    sessionIdGenerator: () => randomUUID(),
+  });
+  await mcp.connect(transport);
 
-  server.on('request', async (req: IncomingMessage, res: ServerResponse) => {
-    if (!req.url?.startsWith('/messages')) {
+  server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    if (!req.url?.startsWith('/mcp')) {
       res.writeHead(404).end('Not found');
       return;
     }
-
-    if (req.method === 'GET') {
-      // First GET establishes the SSE stream
-      transport = new SSEServerTransport('/messages', res as any);
-      await mcp.connect(transport); // handshake -> “endpoint” event
-      return; // SSE handler keeps res open
-    }
-
-    if (req.method === 'POST') {
-      if (!transport) {
-        res.writeHead(503).end('SSE not established');
-        return;
+    transport.handleRequest(req, res).catch((e: unknown) => {
+      if (!res.headersSent) {
+        res.writeHead(500).end(e instanceof Error ? e.message : 'internal error');
       }
-
-      // Collect body (JSON-RPC message)
-      const chunks: Buffer[] = [];
-      req.on('data', (c) => chunks.push(c));
-      req.on('end', async () => {
-        try {
-          await (transport as any).handlePostMessage(
-            req,
-            res,
-            Buffer.concat(chunks).toString('utf8')
-          );
-        } catch (e: any) {
-          res.writeHead(500).end(e.message ?? 'internal error');
-        }
-      });
-      return;
-    }
-
-    res.writeHead(405).end('Method not allowed');
+    });
   });
 
-  console.log(`[playwright-mcp] listening on ${baseUrl}/messages`);
+  console.log(`[playwright-mcp] listening on ${baseUrl}/mcp`);
   return {
-    baseUrl, // testRunner adds /messages
+    baseUrl, // testRunner adds /mcp
     shutdown: () => new Promise<void>((ok) => server.close(() => ok())),
     closeTransport: () => {
-      // sdk ≥0.7 provides transport.close();  fallback to res.end()
-      try {
-        (transport as any)?.close?.();
-      } catch {
-        try {
-          (transport as any)?.res?.end();
-        } catch {
-          /* ignore */
-        }
-      }
+      transport
+        .close()
+        .catch((e: unknown) =>
+          console.warn('[cleanup] playwright transport:', e instanceof Error ? e.message : e)
+        );
     },
   };
 }

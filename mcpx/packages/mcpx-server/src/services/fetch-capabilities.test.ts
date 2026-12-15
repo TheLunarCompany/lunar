@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { noOpLogger } from "@aigw/core/logging";
 import {
-  ErrorCode,
-  McpError,
+  ProtocolError,
   Prompt,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
-
+  ProtocolErrorCode,
+} from "@modelcontextprotocol/server";
 import { resetEnv } from "../env.js";
 import {
   CapabilitySource,
@@ -48,7 +47,10 @@ function makePrompt(name: string): Prompt {
   return { name, description: `does ${name}` };
 }
 
-const methodNotFound = new McpError(ErrorCode.MethodNotFound, "not found");
+const methodNotFound = new ProtocolError(
+  ProtocolErrorCode.MethodNotFound,
+  "not found",
+);
 const boom = new Error("transport blew up");
 
 afterEach(() => {
@@ -160,7 +162,9 @@ describe("fetchPromptCapabilities", () => {
 
   it("treats a StreamableHTTP-serialised MethodNotFound as undefined prompts", async () => {
     setPromptCapability(true);
-    const serialised = new Error(`{"code":${ErrorCode.MethodNotFound}}`);
+    const serialised = new Error(
+      `{"code":${ProtocolErrorCode.MethodNotFound}}`,
+    );
     const client = fakeClient({
       listPrompts: async () => Promise.reject(serialised),
     });
@@ -333,7 +337,10 @@ describe("fetchPromptMessages", () => {
     const client = fakeClient({
       getPrompt: async ({ name }) => {
         if (name === "needs-args")
-          throw new McpError(ErrorCode.InvalidParams, "missing arg");
+          throw new ProtocolError(
+            ProtocolErrorCode.InvalidParams,
+            "missing arg",
+          );
         return { messages: [message("ok")] };
       },
     });

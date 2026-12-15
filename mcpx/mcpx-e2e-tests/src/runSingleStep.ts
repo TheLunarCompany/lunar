@@ -1,10 +1,12 @@
 // src/runSingleStep.ts
 import type { Step } from './types';
 import { extractText } from './utils';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  type Transport,
+} from '@modelcontextprotocol/client';
 import type { AiAgentController, ToolCallableAgentController } from './aiAgents/types';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 function isToolCallableAgent(
   controller?: AiAgentController
@@ -17,6 +19,26 @@ function extractPrimaryResult(text: string): string | undefined {
   const match = text.match(/### Result\s+([\s\S]*?)(?:\n###|$)/);
   if (!match) return undefined;
   return match[1].trim();
+}
+
+/**
+ * Ends the backend step's MCP session on the server (DELETE), then closes the client.
+ * Best-effort: a cleanup failure is logged and never fails the step.
+ */
+async function closeBackendConnection(
+  client: Client,
+  transport: StreamableHTTPClientTransport
+): Promise<void> {
+  try {
+    await transport.terminateSession();
+  } catch (err) {
+    console.warn('[cleanup] backend MCP session:', err instanceof Error ? err.message : err);
+  }
+  try {
+    await client.close();
+  } catch (err) {
+    console.warn('[cleanup] backend MCP client:', err instanceof Error ? err.message : err);
+  }
 }
 
 /**
@@ -61,21 +83,21 @@ export async function runSingleStep(
   }
 
   let client: Client;
-  let transport: Transport;
+  // Set only for backend steps: this step owns the connection and closes it after the call.
+  let backendTransport: StreamableHTTPClientTransport | undefined;
   if (step.kind === 'browser') {
     // Reuse the pre-connected client/transport
     if (!sharedClient || !sharedTransport) {
       throw new Error('Browser client not initialized');
     }
     client = sharedClient;
-    transport = sharedTransport;
   } else {
     // backend: create a fresh transport for /mcp each time
     const url = `${baseUrl}/mcp`;
     console.log(`   → Connecting to MCP server at ${url}`);
-    transport = new StreamableHTTPClientTransport(new URL(url));
+    backendTransport = new StreamableHTTPClientTransport(new URL(url));
     client = new Client({ name: 'e2e-test', version: '1.0.0' });
-    await client.connect(transport);
+    await client.connect(backendTransport);
   }
 
   /* ── run the requested tool ───────────────────────────────────────── */
@@ -99,6 +121,10 @@ export async function runSingleStep(
     }
     // rethrow if this wasn’t expected
     throw err;
+  } finally {
+    if (backendTransport) {
+      await closeBackendConnection(client, backendTransport);
+    }
   }
 
   /* ---------- browser snapshot / backend text ---------- */

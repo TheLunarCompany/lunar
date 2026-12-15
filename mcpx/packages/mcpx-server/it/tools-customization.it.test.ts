@@ -1,7 +1,4 @@
-import {
-  ExtensionDescription,
-  ToolExtensions,
-} from "../src/model/config/tool-extensions.js";
+import { ToolExtensions } from "../src/model/config/tool-extensions.js";
 import { buildConfig, getTestHarness } from "./utils.js";
 import { describe, expect, it } from "@jest/globals";
 
@@ -67,9 +64,7 @@ describe("Tools Customization over Router", () => {
       name: "calculator-service__add_10",
       arguments: { a: 5, b: 2 },
     });
-    const result = (res.content as [{ text: string }])[0];
-
-    expect(result.text).toEqual("Result: 15");
+    expect(res.content).toMatchObject([{ type: "text", text: "Result: 15" }]);
   });
 
   it("overrides only param when calling tool", async () => {
@@ -77,9 +72,7 @@ describe("Tools Customization over Router", () => {
       name: "calculator-service__powerOfTwo_for_2",
       arguments: { base: 3 },
     });
-    const result = (res.content as [{ text: string }])[0];
-
-    expect(result.text).toEqual("Result: 4");
+    expect(res.content).toMatchObject([{ type: "text", text: "Result: 4" }]);
   });
 
   it("rewrites tool's description", async () => {
@@ -97,12 +90,9 @@ describe("Tools Customization over Router", () => {
       (t) => t.name === "calculator-service__add_10",
     );
     expect(add10Tool).toBeDefined();
-    const properties = add10Tool?.inputSchema?.properties as {
-      a: { type?: string; description?: ExtensionDescription };
-      b: { type?: string; description?: ExtensionDescription };
-    };
-    expect(properties.a.description).toBeDefined();
-    expect(properties.a.description).toEqual("This is a description for a");
+    expect(add10Tool?.inputSchema.properties).toMatchObject({
+      a: { description: "This is a description for a" },
+    });
   });
 
   it("appends to tool's description", async () => {
@@ -123,13 +113,12 @@ describe("Tools Customization over Router", () => {
     );
     expect(powerOfTwoTool?.inputSchema).toBeDefined();
     expect(powerOfTwoTool).toBeDefined();
-    const properties = powerOfTwoTool?.inputSchema?.properties as {
-      base: { type?: string; description?: ExtensionDescription };
-    };
-    expect(properties.base.description).toBeDefined();
-    expect(properties.base.description).toEqual(
-      "This is a description for base. Note: This parameter is ignored - it is hardcoded to be 2. Pass an empty string for this parameter.",
-    );
+    expect(powerOfTwoTool?.inputSchema.properties).toMatchObject({
+      base: {
+        description:
+          "This is a description for base. Note: This parameter is ignored - it is hardcoded to be 2. Pass an empty string for this parameter.",
+      },
+    });
   });
 
   it("annotates overridden argument in inputSchema", async () => {
@@ -138,17 +127,14 @@ describe("Tools Customization over Router", () => {
       (t) => t.name === "calculator-service__add_10",
     );
     expect(add10Tool?.inputSchema).toBeDefined();
-    const properties = add10Tool?.inputSchema?.properties as {
-      a: { type?: string; description?: ExtensionDescription };
-      b: { type?: string; description?: ExtensionDescription };
-    };
-    expect(properties.a.type).toEqual("number");
-    expect(properties.b.type).toEqual("number");
-    expect(properties.a.description).toBeDefined();
-    expect(properties.a.description).toEqual("This is a description for a");
-    expect(properties.b.description).toBeDefined();
-    expect(properties.b.description).toMatch(
-      /Note: This parameter is ignored - it is hardcoded to be 10. Pass an empty string for this parameter.$/,
-    );
+    expect(add10Tool?.inputSchema.properties).toMatchObject({
+      a: { type: "number", description: "This is a description for a" },
+      b: {
+        type: "number",
+        description: expect.stringMatching(
+          /Note: This parameter is ignored - it is hardcoded to be 10. Pass an empty string for this parameter.$/,
+        ),
+      },
+    });
   });
 });

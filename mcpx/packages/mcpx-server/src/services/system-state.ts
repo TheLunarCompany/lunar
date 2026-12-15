@@ -19,7 +19,7 @@ import { Logger } from "winston";
 import {
   Prompt as McpPrompt,
   Tool as McpTool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { EnvValue, Tool } from "../model/target-servers.js";
 import { DisplayNameChange } from "./catalog-manager.js";
 

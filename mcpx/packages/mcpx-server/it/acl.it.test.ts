@@ -132,8 +132,9 @@ describe("ACL over Router", () => {
               name,
               arguments: params,
             });
-            const result = (res.content as [{ text: string }])[0];
-            expect(result.text).toEqual(response);
+            expect(res.content).toMatchObject([
+              { type: "text", text: response },
+            ]);
           }),
         );
       });
@@ -204,9 +205,9 @@ describe("ACL over Router", () => {
         name: "echo-service__echo",
         arguments: { message: "hello" },
       });
-      expect((echoRes.content as [{ text: string }])[0]?.text).toEqual(
-        "Tool echo: hello",
-      );
+      expect(echoRes.content).toMatchObject([
+        { type: "text", text: "Tool echo: hello" },
+      ]);
     });
   });
 });

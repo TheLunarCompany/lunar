@@ -1,4 +1,4 @@
-import { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { PublishedClientMetadata } from "@mcpx/toolkit-core/oauth";
 
 // Our custom OAuth provider interface narrows down `state` and adds methods.

@@ -1,4 +1,4 @@
-import { Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
+import { Tool as McpTool } from "@modelcontextprotocol/server";
 import z from "zod/v4";
 import { allowedCommands } from "@mcpx/shared-model";
 

@@ -2,7 +2,7 @@ import {
   OAuthClientInformationFull,
   OAuthClientMetadata,
   OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/server";
 import {
   PublishedClientMetadata,
   CLIENT_METADATA_PATH,

@@ -18,8 +18,7 @@ import {
 } from './grafana';
 import axios from 'axios';
 
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startDependentContainers, stopDependentContainers } from './dependentContainers';
 import { createAgentController } from './aiAgents';
 import type { AiAgentController } from './aiAgents';
@@ -281,7 +280,7 @@ async function runScenario(scenarioDir: string) {
 
       // run scenario steps
       let browserClient: Client | undefined;
-      let browserTransport: SSEClientTransport | undefined;
+      let browserTransport: StreamableHTTPClientTransport | undefined;
       for (const step of scenario.steps) {
         let base: string;
         const stepName = step.name ?? step.toolName;
@@ -293,9 +292,9 @@ async function runScenario(scenarioDir: string) {
 
           // Only first browser step creates the transport+client
           if (!browserTransport) {
-            const url = `${pw.baseUrl}/messages`;
+            const url = `${pw.baseUrl}/mcp`;
             console.log(`   → Connecting to MCP server at ${url}`);
-            browserTransport = new SSEClientTransport(new URL(url));
+            browserTransport = new StreamableHTTPClientTransport(new URL(url));
             browserClient = new Client({ name: 'e2e', version: '1.0.0' });
             await browserClient.connect(browserTransport);
           }
@@ -353,7 +352,7 @@ async function runScenario(scenarioDir: string) {
       }
 
       if (pw) {
-        pw.closeTransport(); //End SSE stream first
+        pw.closeTransport(); //Close the MCP session first
         await pw.shutdown().catch((e) => console.warn('[cleanup] playwright:', e.message));
       }
 

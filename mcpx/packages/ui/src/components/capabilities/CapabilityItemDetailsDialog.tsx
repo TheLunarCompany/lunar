@@ -14,7 +14,7 @@ import ArrowRightIcon from "@/icons/arrow_line_rigth.svg?react";
 import PencilIcon from "@/icons/pencil_simple_icon.svg?react";
 import TrashIcon from "@/icons/trash_icons.svg?react";
 import { Settings } from "lucide-react";
-import type { PromptMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { PromptMessage } from "@modelcontextprotocol/server";
 import AssistantMessageIcon from "./icons/assistant-message.svg?react";
 import CustomCapabilityBadgeSvg from "./icons/custom-capability-badge.svg?react";
 import UserMessageIcon from "./icons/user-message.svg?react";

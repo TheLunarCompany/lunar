@@ -1,10 +1,6 @@
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { Server } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { ConsumerConfig } from "@mcpx/shared-model";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import {
-  CallToolResult,
-  CompatibilityCallToolResult,
-} from "@modelcontextprotocol/sdk/types.js";
 import { SemVer } from "semver";
 
 export enum CloseSessionReason {
@@ -69,14 +65,12 @@ export interface SessionLiveness {
 }
 
 export interface McpxSession {
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
   server: Server;
   consumerConfig: ConsumerConfig | undefined | null; // undefined if not searched yet, null if not found
   metadata: McpxSessionMetadata;
   liveness?: SessionLiveness;
 }
-
-export type ToolCallResultUnion = CallToolResult | CompatibilityCallToolResult;
 
 export interface SessionLivenessInfo {
   lastSeenAt: number;

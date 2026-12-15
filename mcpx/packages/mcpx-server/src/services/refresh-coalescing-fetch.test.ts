@@ -1,8 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { noOpLogger } from "@aigw/core/logging";
 import { ManualClock } from "@aigw/core/time";
-import { refreshAuthorization } from "@modelcontextprotocol/sdk/client/auth.js";
-import { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { refreshAuthorization, FetchLike } from "@modelcontextprotocol/client";
 import {
   REPLAY_WINDOW_MS,
   RefreshCoalescer,

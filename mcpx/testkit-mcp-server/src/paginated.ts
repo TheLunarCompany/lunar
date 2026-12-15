@@ -1,12 +1,10 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListToolsRequestSchema,
-  McpError,
+  ProtocolError,
+  ProtocolErrorCode,
+  Server,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 // Serves TOTAL tools (default 101) across tools/list pages of PAGE_SIZE (default 50).
 // Tool 1 is `typed-tool`, whose output violates its declared outputSchema.
@@ -32,11 +30,14 @@ function createServer(): Server {
     { capabilities: { tools: {} } },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, (request) => {
+  server.setRequestHandler("tools/list", (request) => {
     const cursor = request.params?.cursor;
     const start = cursor === undefined ? 0 : Number(cursor);
     if (!Number.isInteger(start) || start < 0 || start >= total) {
-      throw new McpError(ErrorCode.InvalidParams, `Invalid cursor: ${cursor}`);
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        `Invalid cursor: ${cursor}`,
+      );
     }
     const end = start + pageSize;
     const page = tools.slice(start, end);
@@ -45,7 +46,7 @@ function createServer(): Server {
       : { tools: page };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, (request) => ({
+  server.setRequestHandler("tools/call", (request) => ({
     content: [{ type: "text", text: `called ${request.params.name}` }],
     structuredContent: {
       value: request.params.name === "typed-tool" ? 42 : "ok",

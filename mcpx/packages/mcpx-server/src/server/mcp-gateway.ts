@@ -1,27 +1,21 @@
 import { loggableError } from "@aigw/core/logging";
 import { measureNonFailable } from "@aigw/core/time";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
+  Server,
   CallToolRequest,
-  CallToolRequestSchema,
-  EmptyResultSchema,
-  GetPromptRequestSchema,
-  ListPromptsRequestSchema,
-  ListResourcesRequestSchema,
-  ListToolsRequestSchema,
   Prompt,
-  ReadResourceRequestSchema,
   Resource,
   ServerCapabilities,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+  ServerContext,
+  CallToolResult,
+} from "@modelcontextprotocol/server";
 import { Logger } from "winston";
 import { env } from "../env.js";
 import { AuditLogEvent } from "../model/audit-log-type.js";
 import { declaredArgNames } from "../services/audit-log/declared-arg-names.js";
 import { Services } from "../services/services.js";
 import { TokenExpiredError } from "../errors.js";
-import { ToolCallResultUnion } from "../model/sessions.js";
 import { enabledCapabilityKinds } from "../services/capability-registry.js";
 import {
   ActiveCapability,
@@ -36,10 +30,8 @@ import { BehaviorSetting } from "../services/behavior-service.js";
 import { isPingUnsupportedError } from "../services/session-liveness.js";
 const MIN_PROTOCOL_VERSION_FOR_KEEPALIVE = "2025-11-25";
 const MAX_KEEPALIVE_TIMEOUT_RATIO = 0.8;
-type RequestHandler = Parameters<Server["setRequestHandler"]>[1];
-type Extra = Parameters<RequestHandler>[1];
-type SendRequest = Extra["sendRequest"];
-type SendNotification = Extra["sendNotification"];
+type SendRequest = ServerContext["mcpReq"]["send"];
+type SendNotification = ServerContext["mcpReq"]["notify"];
 
 // A function to get the server instance for a given session.
 // If `shouldReturnEmptyServer` is true, it returns an empty server instance.
@@ -70,31 +62,28 @@ export async function getServer(
     return server;
   }
 
-  server.setRequestHandler(
-    ListToolsRequestSchema,
-    async (_request, { sessionId }) => {
-      logger.info("ListToolsRequest received", { sessionId });
-      const consumer = services.sessions.getConsumerContext(sessionId);
+  server.setRequestHandler("tools/list", async (_request, { sessionId }) => {
+    logger.info("ListToolsRequest received", { sessionId });
+    const consumer = services.sessions.getConsumerContext(sessionId);
 
-      const tools: Tool[] = listVisibleDefinitions(
-        services.capabilityResolver.getPermittedTools(consumer),
-        consumer,
-        (cap, consumer) =>
-          services.internalCapabilities.visibleToolForListing(cap, consumer),
-      );
+    const tools: Tool[] = listVisibleDefinitions(
+      services.capabilityResolver.getPermittedTools(consumer),
+      consumer,
+      (cap, consumer) =>
+        services.internalCapabilities.visibleToolForListing(cap, consumer),
+    );
 
-      if (logger.isSillyEnabled()) {
-        logger.debug("ListToolsRequest response", { tools });
-      } else {
-        logger.debug("ListToolsRequest response", { toolCount: tools.length });
-      }
-      return { tools };
-    },
-  );
+    if (logger.isSillyEnabled()) {
+      logger.debug("ListToolsRequest response", { tools });
+    } else {
+      logger.debug("ListToolsRequest response", { toolCount: tools.length });
+    }
+    return { tools };
+  });
 
   if (enabledKinds.includes("prompts")) {
     server.setRequestHandler(
-      ListPromptsRequestSchema,
+      "prompts/list",
       async (_request, { sessionId }) => {
         logger.info("ListPromptsRequest received", { sessionId });
         const consumer = services.sessions.getConsumerContext(sessionId);
@@ -114,71 +103,68 @@ export async function getServer(
       },
     );
 
-    server.setRequestHandler(
-      GetPromptRequestSchema,
-      async (request, { sessionId }) => {
-        logger.info("GetPromptRequest received", {
-          sessionId,
-          name: request.params.name,
-        });
-        const consumer = services.sessions.getConsumerContext(sessionId);
-        const resolved = services.capabilityResolver.resolvePromptGet(
+    server.setRequestHandler("prompts/get", async (request, { sessionId }) => {
+      logger.info("GetPromptRequest received", {
+        sessionId,
+        name: request.params.name,
+      });
+      const consumer = services.sessions.getConsumerContext(sessionId);
+      const resolved = services.capabilityResolver.resolvePromptGet(
+        request.params.name,
+        consumer,
+      );
+      if (!resolved.ok) {
+        throw makeUnavailableError(
+          "Prompt",
           request.params.name,
-          consumer,
+          resolved.reason,
         );
-        if (!resolved.ok) {
-          throw makeUnavailableError(
-            "Prompt",
-            request.params.name,
-            resolved.reason,
-          );
-        }
-        const { entry } = resolved;
-        const session = sessionId
-          ? services.sessions.getSession(sessionId)
-          : undefined;
-        // Internal prompts (skills as /slash) get their messages locally; upstream
-        // prompts forward to the owning server, like CallTool.
-        const result =
-          entry.origin === "internal"
-            ? services.internalCapabilities.dispatchPrompt(entry, consumer)
-            : await services.upstreamHandler.getPrompt(entry.serverName, {
-                ...request.params,
-                name: entry.capabilityName,
-                _meta: withCallerAuthorization(
-                  request.params._meta,
-                  session?.metadata.authorization,
-                ),
-              });
-        if (!result) {
-          throw makeUnavailableError("Prompt", request.params.name, "unknown");
-        }
-        services.systemStateTracker.recordPromptGet({
-          targetServerName: entry.serverName,
+      }
+      const { entry } = resolved;
+      const session = sessionId
+        ? services.sessions.getSession(sessionId)
+        : undefined;
+      // Internal prompts (skills as /slash) get their messages locally; upstream
+      // prompts forward to the owning server, like CallTool.
+      const result =
+        entry.origin === "internal"
+          ? services.internalCapabilities.dispatchPrompt(entry, consumer)
+          : await services.upstreamHandler.getPrompt(entry.serverName, {
+              ...request.params,
+              name: entry.capabilityName,
+              _meta: withCallerAuthorization(
+                request.params._meta,
+                session?.metadata.authorization,
+              ),
+            });
+      if (!result) {
+        throw makeUnavailableError("Prompt", request.params.name, "unknown");
+      }
+      services.systemStateTracker.recordPromptGet({
+        targetServerName: entry.serverName,
+        promptName: entry.capabilityName,
+        sessionId,
+      });
+      const promptUsedEvent: AuditLogEvent = {
+        eventType: "prompt_used",
+        payload: {
           promptName: entry.capabilityName,
-          sessionId,
-        });
-        const promptUsedEvent: AuditLogEvent = {
-          eventType: "prompt_used",
-          payload: {
-            promptName: entry.capabilityName,
-            targetServerName: entry.serverName,
-            argNames: declaredArgNames({
-              args: request.params.arguments,
-              declared: (entry.definition.arguments ?? []).map((a) => a.name),
-            }),
-            consumerTag: consumer.consumerTag || undefined,
-          },
-        };
-        services.auditLog.log(promptUsedEvent);
-        return result;
-      },
-    );
+          targetServerName: entry.serverName,
+          argNames: declaredArgNames({
+            args: request.params.arguments,
+            declared: (entry.definition.arguments ?? []).map((a) => a.name),
+          }),
+          consumerTag: consumer.consumerTag || undefined,
+        },
+      };
+      services.auditLog.log(promptUsedEvent);
+      return result;
+    });
   }
 
   if (enabledKinds.includes("resources")) {
     server.setRequestHandler(
-      ListResourcesRequestSchema,
+      "resources/list",
       async (_request, { sessionId }) => {
         logger.info("ListResourcesRequest received", { sessionId });
         const consumer = services.sessions.getConsumerContext(sessionId);
@@ -199,7 +185,7 @@ export async function getServer(
     );
 
     server.setRequestHandler(
-      ReadResourceRequestSchema,
+      "resources/read",
       async (request, { sessionId }) => {
         logger.info("ReadResourceRequest received", {
           sessionId,
@@ -242,8 +228,8 @@ export async function getServer(
   }
 
   server.setRequestHandler(
-    CallToolRequestSchema,
-    async (request, { sessionId, sendNotification, sendRequest, signal }) => {
+    "tools/call",
+    async (request, { sessionId, mcpReq }) => {
       const session = sessionId
         ? services.sessions.getSession(sessionId)
         : undefined;
@@ -251,9 +237,9 @@ export async function getServer(
         request,
         supportsKeepalive: supportsDownstreamKeepalive(services, sessionId),
         supportsPing: supportsDownstreamPing(services, sessionId),
-        sendNotification,
-        sendRequest,
-        signal,
+        sendNotification: mcpReq.notify,
+        sendRequest: mcpReq.send,
+        signal: mcpReq.signal,
         onPingAnswered: sessionId
           ? (): void => services.sessions.liveness.recordPingAnswered(sessionId)
           : undefined,
@@ -393,9 +379,12 @@ function setupDownstreamKeepalive(options: {
       const timeout = Math.floor(
         env.DOWNSTREAM_KEEPALIVE_INTERVAL_MS * MAX_KEEPALIVE_TIMEOUT_RATIO,
       );
-      await sendRequest?.({ method: "ping" }, EmptyResultSchema, {
-        timeout,
-      })
+      await sendRequest?.(
+        { method: "ping" },
+        {
+          timeout,
+        },
+      )
         .then(() => onPingAnswered?.())
         .catch((error) => {
           if (isPingUnsupportedError(error)) {
@@ -430,7 +419,7 @@ async function executeToolCall(options: {
   clientName: string | undefined;
   consumerTag: string | undefined;
   authorization: string | undefined;
-}): Promise<ToolCallResultUnion> {
+}): Promise<CallToolResult> {
   const {
     services,
     sessionId,
@@ -494,7 +483,7 @@ function executeUpstreamToolCall(options: {
   clientName: string | undefined;
   consumerTag: string | undefined;
   authorization: string | undefined;
-}): Promise<ToolCallResultUnion> {
+}): Promise<CallToolResult> {
   const {
     services,
     sessionId,

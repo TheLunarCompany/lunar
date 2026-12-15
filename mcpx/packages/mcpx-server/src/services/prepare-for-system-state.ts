@@ -1,8 +1,4 @@
-import {
-  Prompt,
-  PromptMessage,
-  Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+import { Prompt, PromptMessage, Tool } from "@modelcontextprotocol/server";
 import { TargetServer } from "../model/target-servers.js";
 import { extractToolParameters } from "./client-extension.js";
 import { TargetServerNewWithoutUsage } from "./system-state.js";

@@ -1,7 +1,5 @@
-import {
-  OAuthClientInformationFull,
-  OAuthClientInformationFullSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/core";
+import { OAuthClientInformationFull } from "@modelcontextprotocol/server";
 import fs from "fs/promises";
 import path from "path";
 import { sanitizeFilename } from "@mcpx/toolkit-core/data";

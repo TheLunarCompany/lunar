@@ -3,12 +3,7 @@ import express from "express";
 import { Logger } from "winston";
 import { z } from "zod/v4";
 import { UpstreamHandler } from "../services/upstream-handler.js";
-
-const oauthCallbackQuerySchema = z.looseObject({
-  code: z.string().optional(),
-  state: z.string().optional(),
-  error: z.string().optional(),
-});
+import { oauthCallbackQuerySchema } from "../model/oauth-callback.js";
 
 function callbackPage(options: {
   title: string;
@@ -32,6 +27,29 @@ function callbackPage(options: {
         </body>
       </html>
     `;
+}
+
+// The page informative text per RFC 6749 §4.1.2.1 error code, never the
+// provider's `error_description` which is only logged.
+function providerErrorMessage(error: string): string {
+  switch (error) {
+    case "access_denied":
+      return "Error: access_denied. MCPX isn't allowed to access the MCP server on its sign-in page. To connect, try again and click Allow.";
+    case "invalid_scope":
+      return "Error: invalid_scope. MCPX asked the server for permissions that the server does not allow. Ask your admin to check this server's sign-in settings.";
+    case "unauthorized_client":
+      return "Error: unauthorized_client. The server does not let MCPX sign in to it. Ask your admin to check this server's sign-in settings";
+    case "invalid_request":
+      return "Error: invalid_request. The server did not accept the sign-in request from MCPX. Ask your admin to check this server's sign-in settings";
+    case "unsupported_response_type":
+      return "Error: unsupported_response_type. The server does not support the type of sign-in that MCPX uses. Ask your admin to check this server's sign-in settings";
+    case "server_error":
+      return "Error: server_error. The server had a problem during sign-in. Try to connect again in a few minutes.";
+    case "temporarily_unavailable":
+      return "Error: temporarily_unavailable. The server is busy or down right now. Try to connect again in a few minutes.";
+    default:
+      return "The server did not allow MCPX to connect. Try to connect again.";
+  }
 }
 
 export function buildOAuthRouter(
@@ -61,35 +79,34 @@ export function buildOAuthRouter(
         return;
       }
 
-      const { code, state, error } = parseResult.data;
-
-      if (error) {
-        logger.error("OAuth callback error from provider", { error, state });
+      if (parseResult.data.kind === "error") {
+        const {
+          error,
+          state,
+          error_description: errorDescription,
+        } = parseResult.data;
+        logger.error("OAuth callback error from provider", {
+          error,
+          errorDescription,
+          state,
+        });
         res.status(400).send(
           callbackPage({
             title: "OAuth Authorization Failed",
             heading: "❌ Authorization Failed",
             type: "error",
-            message:
-              "The provider did not authorize the connection. Please try again.",
+            message: providerErrorMessage(error),
           }),
         );
         return;
       }
 
-      if (!code || !state) {
-        logger.error("OAuth callback missing required parameters", {
-          hasCode: !!code,
-          hasState: !!state,
-        });
-        res.status(400).send("Missing required parameters: code and state");
-        return;
-      }
+      const { code, state, iss } = parseResult.data;
 
       try {
         const outcome = await upstreamHandler.completeOAuthByState({
           state,
-          code,
+          authorizationParams: { code, iss },
         });
 
         if (outcome === "unknown-state") {

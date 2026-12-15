@@ -3,7 +3,7 @@ import CustomBadge from "@/components/CustomBadge";
 import { EllipsisActions } from "@/components/ui/ellipsis-action";
 import { SemanticBadge } from "@/components/ui/semantic-badge";
 import { useCallback, useState } from "react";
-import { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Tool } from "@modelcontextprotocol/server";
 import type { ToolAnnotations } from "@/types";
 
 export interface ToolCardTool {

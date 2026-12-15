@@ -6,7 +6,7 @@ import {
   RegisteredPrompt,
   RegisteredTool,
 } from "./capability-registry.js";
-import { PromptMessage } from "@modelcontextprotocol/sdk/types.js";
+import { PromptMessage } from "@modelcontextprotocol/server";
 
 function makeTool(
   name: string,

@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import express from "express";
 import { createServer } from "http";
 
@@ -23,7 +23,7 @@ const USER_DATA = {
 let currentAuthorizedUser: string | null = null;
 
 // Track active sessions
-const activeSessions = new Map<string, StreamableHTTPServerTransport>();
+const activeSessions = new Map<string, NodeStreamableHTTPServerTransport>();
 
 function createOAuthMockServer(): McpServer {
   const server = new McpServer({
@@ -36,7 +36,6 @@ function createOAuthMockServer(): McpServer {
     {
       title: "Get User Data",
       description: "Returns the current user's private data",
-      inputSchema: {},
     },
     async () => {
       console.log(
@@ -136,7 +135,7 @@ async function main(): Promise<void> {
 
     if (!sessionId) {
       // New session - create transport and connect
-      const transport = new StreamableHTTPServerTransport({
+      const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: () => Math.random().toString(36).substring(2, 15),
       });
 

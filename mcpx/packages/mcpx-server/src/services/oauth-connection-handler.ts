@@ -6,11 +6,16 @@ import {
   UnauthorizedError,
   discoverOAuthProtectedResourceMetadata,
   discoverAuthorizationServerMetadata,
-} from "@modelcontextprotocol/sdk/client/auth.js";
-import { InvalidGrantError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+  Client,
+  SSEClientTransport,
+  StreamableHTTPClientTransport,
+  InsecureTokenEndpointError,
+  OAuthError,
+  OAuthErrorCode,
+  SdkHttpError,
+  SdkErrorCode,
+  SseError,
+} from "@modelcontextprotocol/client";
 import { Logger } from "winston";
 import { z } from "zod/v4";
 import {
@@ -39,6 +44,7 @@ import {
   PublishedClientMetadata,
 } from "@mcpx/toolkit-core/oauth";
 import { env } from "../env.js";
+import { OAuthCompletion } from "../model/oauth-callback.js";
 
 const OAUTH_POLLING_INTERVAL_MS = 1000;
 // The SDK sets no AbortSignal on its fetches, so without this an unresponsive
@@ -370,6 +376,14 @@ export class OAuthConnectionHandler {
       if (error instanceof TokenStoreUnavailableError) {
         return { kind: "token-store-unavailable", error };
       }
+      if (error instanceof InsecureTokenEndpointError) {
+        this.logger.error("Server uses non HTTPS token endpoint", {
+          name: targetServer.name,
+          tokenEndpoint: error.tokenEndpoint,
+          error: loggableError(error),
+        });
+        return { kind: "failed" };
+      }
       if (isAuthenticationError(error) || isInvalidGrantError(error)) {
         // Tokens permanently rejected (401 or invalid_grant on refresh).
         // Delete them so resolveExistingAuth routes to pending-auth (re-auth)
@@ -587,9 +601,9 @@ export class OAuthConnectionHandler {
    */
   async completeOAuth(props: {
     serverName: string;
-    authorizationCode: string;
+    completion: OAuthCompletion;
   }): Promise<ExtendedClientI> {
-    const { serverName, authorizationCode } = props;
+    const { serverName, completion } = props;
     const pending = this.pendingFlows.get(serverName);
     if (!pending) {
       throw new Error(`No pending OAuth flow for server: ${serverName}`);
@@ -600,14 +614,13 @@ export class OAuthConnectionHandler {
     this.logger.debug("Completing OAuth flow", { serverName });
 
     try {
-      // Store the code in the provider so the SDK can exchange it in finishAuth().
-      provider.completeAuthorization(authorizationCode);
-
-      // Handle device flow differently - tokens are already obtained
-      if (
-        provider.type === "device_flow" &&
-        authorizationCode === DEVICE_FLOW_COMPLETE
-      ) {
+      if (completion.kind === "device-flow") {
+        // Handle device flow differently - tokens are already obtained
+        if (provider.type !== "device_flow") {
+          throw new Error(
+            `OAuth completion ${completion.kind} does not match provider ${provider.type}`,
+          );
+        }
         this.logger.info("Device flow completed, using saved tokens", {
           name: serverName,
         });
@@ -616,9 +629,14 @@ export class OAuthConnectionHandler {
 
         await client.connect(freshTransport);
       } else {
-        // Standard OAuth authorization code flow - exchange code for tokens
-        await transport.finishAuth(authorizationCode);
+        const { iss, code } = completion.authorizationParams;
+        provider.completeAuthorization(code);
 
+        // Standard OAuth authorization code flow - exchange code for tokens
+        // TODO(AIGW-825): implement saveDiscoveryState()/discoveryState() on the OAuth
+        // providers, stored next to the code verifier (SEP-2352 callback-leg binding).
+        // Until then the SDK skips that check and warns on every completed login.
+        await transport.finishAuth(code, iss);
         const postAuthTransport = this.buildTransport(targetServer, provider);
 
         await client.connect(postAuthTransport);
@@ -828,7 +846,7 @@ export class OAuthConnectionHandler {
         try {
           const extendedClient = await this.completeOAuth({
             serverName,
-            authorizationCode: DEVICE_FLOW_COMPLETE,
+            completion: { kind: "device-flow" },
           });
           await pending.onComplete?.(extendedClient);
         } catch (error) {
@@ -950,28 +968,25 @@ export class OAuthConnectionHandler {
 // rejected. Retrying never succeeds — the server must be re-authenticated.
 // Checked structurally too, since the error may cross duplicate SDK copies.
 export function isInvalidGrantError(error: unknown): boolean {
-  if (error instanceof InvalidGrantError) {
-    return true;
-  }
-  const message = readProp(error, "message");
   return (
-    readProp(error, "errorCode") === "invalid_grant" ||
-    readProp(error, "error") === "invalid_grant" ||
-    readProp(error, "name") === "InvalidGrantError" ||
-    (typeof message === "string" && message.includes("invalid_grant"))
+    error instanceof OAuthError && error.code === OAuthErrorCode.InvalidGrant
   );
 }
 
 export function isAuthenticationError(error: unknown): boolean {
-  if (error instanceof UnauthorizedError) {
+  if (
+    error instanceof UnauthorizedError ||
+    (error instanceof SdkHttpError &&
+      error.code === SdkErrorCode.ClientHttpAuthentication) ||
+    (error instanceof SseError && error.code === 401) ||
+    (error instanceof SdkHttpError && error.status === 401)
+  ) {
     return true;
   }
+  // Legacy SSE POST 401 with no auth provider: the SDK throws a plain Error
   const message = readProp(error, "message");
   return (
-    readProp(readProp(error, "response"), "status") === 401 ||
-    readProp(error, "status") === 401 ||
-    readProp(error, "code") === 401 ||
-    (typeof message === "string" &&
-      (message.includes("401") || message.includes("Unauthorized")))
+    typeof message === "string" &&
+    (message.includes("401") || message.includes("Unauthorized"))
   );
 }

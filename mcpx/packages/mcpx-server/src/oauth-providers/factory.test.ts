@@ -1,7 +1,7 @@
 import { noOpLogger } from "@aigw/core/logging";
 import { OAuthProviderFactory } from "./factory.js";
 import { DcrOAuthProvider } from "./dcr.js";
-import { OAuthClientInformationFull } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthClientInformationFull } from "@modelcontextprotocol/server";
 import {
   OAuthTokenStoreI,
   StoredTokens,

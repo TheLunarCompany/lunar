@@ -1,15 +1,11 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
-  CallToolRequestSchema,
-  ListPromptsRequestSchema,
+  InMemoryTransport,
+  Server,
   ListPromptsResult,
-  ListToolsRequestSchema,
   ListToolsResult,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
-import { PaginatedClient } from "../services/paginated-client.js";
+} from "@modelcontextprotocol/server";
+import { Client } from "@modelcontextprotocol/client";
 
 // In-memory MCP upstream whose tools/list is scripted per request, for pagination tests.
 
@@ -49,15 +45,13 @@ export function pagesOf(params: {
   };
 }
 
-export async function startUpstream<
-  C extends Client = PaginatedClient,
->(params: {
+export async function startUpstream(params: {
   // Omit to serve no tools/list handler at all (the server answers MethodNotFound).
   listTools?: ListToolsHandler;
   listPrompts?: () => ListPromptsResult;
-  buildClient?: () => C;
+  buildClient?: () => Client;
 }): Promise<{
-  client: C;
+  client: Client;
   requests: ListRequestRecord[];
   calls: CallRecord[];
   close(): Promise<void>;
@@ -75,7 +69,7 @@ export async function startUpstream<
   const requests: ListRequestRecord[] = [];
   const calls: CallRecord[] = [];
   if (listTools) {
-    server.setRequestHandler(ListToolsRequestSchema, (request) => {
+    server.setRequestHandler("tools/list", (request) => {
       const record = {
         cursor: request.params?.cursor,
         meta: request.params?._meta,
@@ -83,7 +77,7 @@ export async function startUpstream<
       requests.push(record);
       return listTools(record);
     });
-    server.setRequestHandler(CallToolRequestSchema, (request) => {
+    server.setRequestHandler("tools/call", (request) => {
       calls.push({
         name: request.params.name,
         arguments: request.params.arguments,
@@ -98,12 +92,11 @@ export async function startUpstream<
     });
   }
   if (listPrompts) {
-    server.setRequestHandler(ListPromptsRequestSchema, () => listPrompts());
+    server.setRequestHandler("prompts/list", () => listPrompts());
   }
 
   const client =
-    params.buildClient?.() ??
-    (new PaginatedClient({ name: "test", version: "1.0.0" }) as unknown as C);
+    params.buildClient?.() ?? new Client({ name: "test", version: "1.0.0" });
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);

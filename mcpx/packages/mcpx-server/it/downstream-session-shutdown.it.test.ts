@@ -1,7 +1,7 @@
 // During shutdown a late request gets 503 instead of restoring or creating a session.
 // Tests close the client first (no DELETE, hub record kept) so its reconnects can't race the test.
 
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { CloseSessionReason } from "../src/services/sessions.js";
 import { getTestHarness, MCPX_BASE_URL, TestHarness } from "./utils.js";
 

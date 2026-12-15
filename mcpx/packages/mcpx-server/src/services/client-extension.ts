@@ -1,12 +1,15 @@
-import { indexBy, makeError, readProp } from "@aigw/core/data";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { indexBy, makeError } from "@aigw/core/data";
 import {
-  ErrorCode,
-  McpError,
-  PromptListChangedNotificationSchema,
+  Client,
+  ProtocolError,
   Tool,
-  ToolListChangedNotificationSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+  ProtocolErrorCode,
+  JSONValue,
+  SdkHttpError,
+  SseError,
+  SdkError,
+  SdkErrorCode,
+} from "@modelcontextprotocol/client";
 import { ConfigService, ConfigSnapshot } from "../config.js";
 import {
   ServiceToolExtensions,
@@ -14,14 +17,38 @@ import {
   ExtensionDescription,
 } from "../model/config/tool-extensions.js";
 import { z } from "zod";
-import { ZodError } from "zod/v4";
 import { Logger } from "winston";
 import { loggableError } from "@aigw/core/logging";
 
-// JSON Schema property - the SDK types this as unknown but it's actually a JSON Schema object
-const jsonSchemaPropertySchema = z.object({
+// JSON Schema property - the SDK types this as JSONValue; we only read its description
+const jsonValueWithStringDescSchema = z.object({
   description: z.string().optional(),
 });
+
+function readDescription(jsonValueProperty: JSONValue): string | undefined {
+  const parsed = jsonValueWithStringDescSchema.safeParse(jsonValueProperty);
+  return parsed.success ? parsed.data.description : undefined;
+}
+
+// Returns the property with `description` replaced. The SDK types a property as
+// JSONValue; `true` (accept anything) equals `{}`, so it becomes `{ description }`.
+// `false` and non-schema values have no fields to set and are returned as is.
+function replaceDescription(
+  property: JSONValue,
+  description: string | null,
+): JSONValue {
+  if (property === true) {
+    return { description };
+  }
+  if (
+    typeof property !== "object" ||
+    property === null ||
+    Array.isArray(property)
+  ) {
+    return property;
+  }
+  return { ...property, description };
+}
 
 export function extractToolParameters(
   tool: Tool,
@@ -31,10 +58,9 @@ export function extractToolParameters(
     return [];
   }
   return Object.entries(properties).map(([name, rawProperty]) => {
-    const parsed = jsonSchemaPropertySchema.safeParse(rawProperty);
     return {
       name,
-      description: parsed.success ? parsed.data.description : undefined,
+      description: readDescription(rawProperty),
     };
   });
 }
@@ -59,7 +85,7 @@ export type OriginalClientI = Pick<
 
 // "method-not-found":
 // -32601 means the server is alive but doesn't implement ping.
-// SDK servers throw McpError directly; streamable-http transport wraps
+// SDK servers throw ProtocolError directly; streamable-http transport wraps
 // the JSON-RPC response body as a plain Error with the JSON in the message.
 
 // "invalid-response-format":
@@ -135,7 +161,7 @@ export class ExtendedClientBuilder {
     const promptsListChangedListeners = new Set<() => void>();
 
     originalClient.setNotificationHandler(
-      ToolListChangedNotificationSchema,
+      "notifications/tools/list_changed",
       () => {
         extendedClient.invalidateCache();
         for (const listener of toolsListChangedListeners) {
@@ -145,7 +171,7 @@ export class ExtendedClientBuilder {
     );
 
     originalClient.setNotificationHandler(
-      PromptListChangedNotificationSchema,
+      "notifications/prompts/list_changed",
       () => {
         for (const listener of promptsListChangedListeners) {
           listener();
@@ -177,32 +203,44 @@ export class ExtendedClientBuilder {
   }
 }
 
-// Transport errors (network down, connection reset, timeout) are plain Errors.
-// MCP application errors (tool not found, invalid params) are McpError instances.
+// Transport errors (network down, connection reset) are plain Errors.
+// MCP application errors (tool not found, invalid params) are ProtocolError instances.
+// A request timeout resets the counter.
 // A 429 is neither: the upstream answered, so it does not count against liveness.
 export function isTransportError(e: unknown): boolean {
-  return e instanceof Error && !(e instanceof McpError) && !isRateLimitError(e);
+  return (
+    e instanceof Error &&
+    !(e instanceof ProtocolError) &&
+    !(e instanceof SdkError && e.code === SdkErrorCode.RequestTimeout) &&
+    !isRateLimitError(e)
+  );
 }
 
 // HTTP 429 from the upstream. the response headers (Retry-After) are dropped.
 export function isRateLimitError(e: unknown): boolean {
-  return readProp(e, "code") === 429;
+  return (
+    (e instanceof SdkHttpError && e.status === 429) ||
+    (e instanceof SseError && e.code === 429)
+  );
 }
 
 export function isMethodNotFoundError(e: unknown): boolean {
-  if (e instanceof McpError && e.code === ErrorCode.MethodNotFound) {
+  if (
+    e instanceof ProtocolError &&
+    e.code === ProtocolErrorCode.MethodNotFound
+  ) {
     return true;
   }
   // StreamableHTTP transport serialises the JSON-RPC error into the message string
-  // rather than throwing McpError, so we also check the embedded code.
+  // rather than throwing ProtocolError, so we also check the embedded code.
   return (
     e instanceof Error &&
-    e.message.includes(`"code":${ErrorCode.MethodNotFound}`)
+    e.message.includes(`"code":${ProtocolErrorCode.MethodNotFound}`)
   );
 }
 
 export function isInvalidResponseFormatError(e: unknown): boolean {
-  return e instanceof ZodError;
+  return e instanceof SdkError && e.code === SdkErrorCode.InvalidResult;
 }
 
 // null: alive. Error: unreachable. "no-signal": nothing was checked (ping
@@ -470,7 +508,7 @@ class ExtendedTool {
     }
 
     const modifiedProperties = Object.entries(originalProperties).reduce<
-      Record<string, object>
+      Record<string, JSONValue>
     >((acc, [originalPropertyName, rawOriginalProperty]) => {
       const extendedProperty =
         this.extension.overrideParams[originalPropertyName];
@@ -479,37 +517,24 @@ class ExtendedTool {
         return { ...acc, [originalPropertyName]: rawOriginalProperty };
       }
 
-      const originalProperty = this.typeProperty(rawOriginalProperty);
+      const originalDescription = readDescription(rawOriginalProperty);
       const modifiedDescriptionByExtension = this.buildParamDescription(
         extendedProperty.description,
-        originalProperty.description,
+        originalDescription,
       );
       let modifiedDescription = modifiedDescriptionByExtension;
       if (extendedProperty.value !== undefined) {
         modifiedDescription = `${modifiedDescriptionByExtension}. Note: This parameter is ignored - it is hardcoded to be ${extendedProperty.value}. Pass an empty string for this parameter.`;
       }
-      const modifiedProperty = {
-        ...originalProperty,
-        description: modifiedDescription,
-      };
       return {
         ...acc,
-        [originalPropertyName]: modifiedProperty,
+        [originalPropertyName]: replaceDescription(
+          rawOriginalProperty,
+          modifiedDescription,
+        ),
       };
     }, {});
     return { ...this.original.inputSchema, properties: modifiedProperties };
-  }
-
-  private typeProperty(
-    rawOriginalProperty: object,
-  ): object & { description?: string } {
-    const parsed = jsonSchemaPropertySchema.safeParse(rawOriginalProperty);
-    if (!parsed.success) {
-      return rawOriginalProperty;
-    }
-    const { description } = parsed.data;
-
-    return { ...rawOriginalProperty, description };
   }
 
   private static appendSentence(props: {

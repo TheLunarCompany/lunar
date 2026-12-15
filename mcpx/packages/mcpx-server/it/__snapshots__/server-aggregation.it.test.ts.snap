@@ -37,12 +37,8 @@ exports[`Router responds to listTools requests from end-client by listing target
 [
   {
     "description": "Adds two numbers together",
-    "execution": {
-      "taskSupport": "forbidden",
-    },
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": false,
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "a": {
           "type": "number",
@@ -62,12 +58,8 @@ exports[`Router responds to listTools requests from end-client by listing target
   },
   {
     "description": "Calculates the power of two for a given number",
-    "execution": {
-      "taskSupport": "forbidden",
-    },
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": false,
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "base": {
           "type": "number",
@@ -83,12 +75,8 @@ exports[`Router responds to listTools requests from end-client by listing target
   },
   {
     "description": "Echoes back the provided message",
-    "execution": {
-      "taskSupport": "forbidden",
-    },
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": false,
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "message": {
           "type": "string",

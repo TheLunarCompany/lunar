@@ -1,5 +1,5 @@
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { isInitializeRequest } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { randomUUID } from "crypto";
 import express, { Router } from "express";
 import { Logger } from "winston";
@@ -20,11 +20,11 @@ interface StreamableTransportParams {
 type RestoreOutcome = "restored" | "not-found" | "shutting-down";
 
 type RestoredTransport =
-  | { _type: "restored"; transport: StreamableHTTPServerTransport }
+  | { _type: "restored"; transport: NodeStreamableHTTPServerTransport }
   | { _type: "refused-shutting-down" };
 
 interface BindTransportLifecycleParams {
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
   metadata: McpxSession["metadata"];
   transportSessionId: string;
 }
@@ -52,7 +52,7 @@ function registerTransportRoutes(
 
   async function handleStreamableGet(props: {
     sessionId: string;
-    transport: StreamableHTTPServerTransport;
+    transport: NodeStreamableHTTPServerTransport;
     req: express.Request;
     res: express.Response;
   }): Promise<void> {
@@ -431,14 +431,14 @@ class DownstreamTransportFactory {
   async getStreamableTransport({
     metadata,
     sessionIdHint,
-  }: StreamableTransportParams): Promise<StreamableHTTPServerTransport> {
+  }: StreamableTransportParams): Promise<NodeStreamableHTTPServerTransport> {
     const server = await getServer(
       this.services,
       this.logger,
       metadata.isProbe,
     );
     const streamableSessionId = sessionIdHint ?? randomUUID();
-    const streamableTransport = new StreamableHTTPServerTransport({
+    const streamableTransport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: (): string => streamableSessionId,
       onsessioninitialized: (initializedSessionId): void => {
         // Defense in depth: the routes refuse first. A refusal here reaches the client as 404, not 503.
@@ -488,7 +488,7 @@ class DownstreamTransportFactory {
     );
     // onsessioninitialized is intentionally omitted. We register the session
     // manually below after pre-seeding the initialized state.
-    const streamableTransport = new StreamableHTTPServerTransport({
+    const streamableTransport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: (): string => sessionIdHint,
     });
 
@@ -528,7 +528,7 @@ class DownstreamTransportFactory {
   }: {
     sessionId: string;
     server: McpxSession["server"];
-    transport: StreamableHTTPServerTransport;
+    transport: NodeStreamableHTTPServerTransport;
   }): Promise<void> {
     await server.close().catch((error) => {
       this.logger.debug("Failed to close refused session server", {

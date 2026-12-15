@@ -2,7 +2,7 @@ import {
   OAuthClientInformationFull,
   OAuthClientMetadata,
   OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/server";
 import { StaticOAuthProvider as StaticOAuthProviderConfig } from "@mcpx/shared-model";
 
 type ClientCredentialsConfig = Extract<
@@ -111,6 +111,9 @@ export class StaticOAuthProvider implements McpxOAuthProviderI {
     };
   }
 
+  // TODO(AIGW-825): add `expectedIssuer` to the static OAuth config and return it
+  // from clientInformation() (SEP-2352). Until then the SDK warns on every auth()
+  // call: this no-op makes it think the issuer stamp can be persisted.
   async saveClientInformation(
     _clientInformation: OAuthClientInformationFull,
   ): Promise<void> {

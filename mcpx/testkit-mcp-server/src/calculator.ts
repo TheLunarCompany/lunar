@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 
 function createTestMcpServer(): McpServer {
@@ -13,7 +13,7 @@ function createTestMcpServer(): McpServer {
     {
       title: "Addition Tool",
       description: "Adds two numbers together",
-      inputSchema: { a: z.number(), b: z.number() },
+      inputSchema: z.object({ a: z.number(), b: z.number() }),
     },
     async ({ a, b }) => ({
       content: [{ type: "text", text: `Result: ${a + b}` }],
@@ -25,7 +25,7 @@ function createTestMcpServer(): McpServer {
     {
       title: "Power of Two Tool",
       description: "Calculates the power of two for a given number",
-      inputSchema: { base: z.number() },
+      inputSchema: z.object({ base: z.number() }),
     },
     async ({ base }) => ({
       content: [{ type: "text", text: `Result: ${Math.pow(base, 2)}` }],

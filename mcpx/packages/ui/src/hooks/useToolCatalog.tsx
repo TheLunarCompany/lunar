@@ -16,7 +16,7 @@ import type {
   ToolExtensionsService,
 } from "@mcpx/shared-model";
 import type { ToolGroup, AgentProfile } from "@/store/access-controls";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { Tool } from "@modelcontextprotocol/server";
 import type { ToolsItem, ToolAnnotations } from "@/types";
 import type { ToolSelectionItem } from "@/components/tools/ProviderCard";
 import type { ToolCardTool } from "@/components/tools/ToolCard";

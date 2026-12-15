@@ -1,4 +1,4 @@
-import { Tool, CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Tool, CallToolResult } from "@modelcontextprotocol/server";
 import { ConsumerConfig } from "@mcpx/shared-model";
 import { Logger } from "winston";
 import { ControlPlaneConfigService } from "../services/control-plane-config-service.js";

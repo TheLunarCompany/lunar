@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 
 function createTestMcpServer(): McpServer {
@@ -13,7 +13,7 @@ function createTestMcpServer(): McpServer {
     {
       title: "Echo Tool",
       description: "Echoes back the provided message",
-      inputSchema: { message: z.string() },
+      inputSchema: z.object({ message: z.string() }),
     },
     async ({ message }) => ({
       content: [{ type: "text", text: `Tool echo: ${message}` }],

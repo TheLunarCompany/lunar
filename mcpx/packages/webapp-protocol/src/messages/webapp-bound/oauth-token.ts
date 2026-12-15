@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 import {
   OAuthClientInformationFullSchema,
   OAuthTokensSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/core";
 import { webappBoundAckSchema } from "../shared/ack.js";
 
 // ── Shared ────────────────────────────────────────────────────────────────────

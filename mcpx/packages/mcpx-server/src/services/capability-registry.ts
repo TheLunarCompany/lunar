@@ -3,7 +3,7 @@ import {
   PromptMessage,
   Resource,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { Logger } from "winston";
 import { safeEmit } from "./capability-notifications.js";
 

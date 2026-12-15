@@ -1,12 +1,12 @@
 import {
+  CallToolResult,
   GetPromptResult,
   Prompt,
   ReadResourceResult,
   Resource,
   Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { Logger } from "winston";
-import { ToolCallResultUnion } from "../model/sessions.js";
 import {
   CapabilityKind,
   CapabilityRegistry,
@@ -31,7 +31,7 @@ export interface InternalToolHandler {
     serverName: string;
     args: Record<string, unknown>;
     consumer: ConsumerContext;
-  }): Promise<ToolCallResultUnion>;
+  }): Promise<CallToolResult>;
 }
 
 export interface ResourceContent {
@@ -173,7 +173,7 @@ export class InternalCapabilitiesService {
     entry: ActiveTool,
     args: Record<string, unknown>,
     consumer: ConsumerContext,
-  ): Promise<ToolCallResultUnion> {
+  ): Promise<CallToolResult> {
     const handler = this.toolHandlers.get(entry.capabilityName);
     if (!handler)
       throw new UnknownInternalCapabilityError(entry.capabilityName);

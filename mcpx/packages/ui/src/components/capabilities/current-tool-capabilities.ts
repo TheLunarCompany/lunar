@@ -1,6 +1,5 @@
 import type { AppConfig, TargetServer } from "@mcpx/shared-model";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
-
+import type { Tool } from "@modelcontextprotocol/server";
 import type {
   CapabilityGroup,
   CapabilityItem,
