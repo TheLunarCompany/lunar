@@ -5,7 +5,6 @@ import {
   SerializedAppConfig,
   type SystemState,
   UiClientBoundMessage,
-  UiServerBoundMessage,
   WS_CONNECTION_ERROR,
 } from "@mcpx/shared-model";
 import { io, type Socket } from "socket.io-client";
@@ -59,8 +58,6 @@ export const socketStore = create<SocketStore>()(
         pendingAppConfig = true;
         pendingSystemState = true;
         set({ isPending: true });
-        emitGetAppConfig();
-        emitGetSystemState();
       }
 
       function setupEventListeners() {
@@ -277,21 +274,6 @@ export const socketStore = create<SocketStore>()(
           connectError: false,
           isPending: false,
         });
-      }
-
-      function safeEmit(message: UiServerBoundMessage, data?: unknown) {
-        if (!socket?.connected) {
-          throw new Error("WebSocket not connected");
-        }
-        socket.emit(message, data);
-      }
-
-      function emitGetAppConfig() {
-        safeEmit(UiServerBoundMessage.GetAppConfig);
-      }
-
-      function emitGetSystemState() {
-        safeEmit(UiServerBoundMessage.GetSystemState);
       }
 
       return {

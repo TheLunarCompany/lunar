@@ -92,6 +92,13 @@ describe("socket activity", () => {
     expect(socketStore.getState().isPending).toBe(false);
   });
 
+  it("sends nothing to the server on connect or reconnect", async () => {
+    await socketStore.getState().connect();
+    socketHarness.handlers.get("connect")?.();
+
+    expect(socketHarness.socket.emit).not.toHaveBeenCalled();
+  });
+
   it("starts a fresh bootstrap after reconnecting", async () => {
     await socketStore.getState().connect();
     socketHarness.handlers.get(UiClientBoundMessage.AppConfig)?.({
