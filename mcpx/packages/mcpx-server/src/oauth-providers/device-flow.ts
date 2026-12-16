@@ -22,11 +22,7 @@ import {
 import { applyExpiryPolicy, withExpiresAt } from "./token-helpers.js";
 import { mergeScopes } from "./scopes.js";
 
-// Special signal indicating device flow has completed and tokens are ready
-// This is not a real authorization code but a signal to the handler.
-// Maybe future versions of the TS MCP SDK will have better support for device flow,
-// at which point this will not be needed.
-export const DEVICE_FLOW_COMPLETE = "__DEVICE_FLOW_TOKENS_READY__" as const;
+export type DeviceFlowPollStatus = "pending" | "complete" | "expired";
 
 const OAUTH_GRANT_TYPE_DEVICE_CODE =
   "urn:ietf:params:oauth:grant-type:device_code" as const;
@@ -76,7 +72,7 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
   private _state: string;
   private logger: Logger;
   private tokenStore: OAuthTokenStoreI;
-  private authorizationCode: string | null = null;
+  private tokensReady = false;
   private authorizationUrl: URL | null = null;
   private deviceCode: string | null = null;
   private discoveredScopes: string[] = [];
@@ -265,20 +261,24 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
       .as("minutes");
   }
 
-  getAuthorizationCode(): string | null {
-    if (this.authorizationCode) {
-      return this.authorizationCode;
+  /**
+   * One poller tick. Starts a token request when the poll interval has passed,
+   * and reports the result of the requests that have already finished.
+   */
+  poll(): DeviceFlowPollStatus {
+    if (this.tokensReady) {
+      return "complete";
     }
 
     if (this.expiresAt && Date.now() > this.expiresAt) {
       this.logger.error("Device code expired", { serverName: this.serverName });
-      return null;
+      return "expired";
     }
 
     const now = Date.now();
     const timeSinceLastPoll = now - this.lastPollTime;
     if (timeSinceLastPoll < this.minPollInterval) {
-      return null;
+      return "pending";
     }
 
     this.lastPollTime = now;
@@ -286,7 +286,7 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
       this.logger.debug("Poll attempt failed", { error: loggableError(error) });
     });
 
-    return null;
+    return "pending";
   }
 
   private async pollForToken(): Promise<void> {
@@ -347,8 +347,7 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
         };
 
         await this.saveTokens(tokens);
-        // Signal that device flow is complete and tokens are ready
-        this.authorizationCode = DEVICE_FLOW_COMPLETE;
+        this.tokensReady = true;
 
         this.logger.info("Device flow authorization successful", {
           serverName: this.serverName,
@@ -360,11 +359,8 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
     }
   }
 
-  completeAuthorization(authorizationCode?: string): void {
-    // In device flow, authorization is completed via polling — this method is for compatibility
-    if (authorizationCode) {
-      this.authorizationCode = authorizationCode;
-    }
+  clearAuthorizationUrl(): void {
+    // No-op: the URL is the device verification URL
   }
 
   getAuthorizationUrl(): URL | null {
@@ -389,4 +385,11 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
     // Device flow doesn't use PKCE code verifier — return empty string for compatibility
     return "";
   }
+}
+
+// Sound while DeviceFlowOAuthProvider is the only provider with type "device_flow".
+export function isDeviceFlowProvider(
+  provider: McpxOAuthProviderI,
+): provider is DeviceFlowOAuthProvider {
+  return provider.type === "device_flow";
 }

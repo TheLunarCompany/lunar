@@ -29,7 +29,7 @@ import {
   McpxOAuthProviderI,
   Prompt,
 } from "../oauth-providers/model.js";
-import { DEVICE_FLOW_COMPLETE } from "../oauth-providers/device-flow.js";
+import { isDeviceFlowProvider } from "../oauth-providers/device-flow.js";
 import { OAuthSessionManagerI } from "../server/oauth-session-manager.js";
 import { TokenStoreUnavailableError } from "./oauth-token-store.js";
 import {
@@ -630,7 +630,7 @@ export class OAuthConnectionHandler {
         await client.connect(freshTransport);
       } else {
         const { iss, code } = completion.authorizationParams;
-        provider.completeAuthorization(code);
+        provider.clearAuthorizationUrl();
 
         // Standard OAuth authorization code flow - exchange code for tokens
         // TODO(AIGW-825): implement saveDiscoveryState()/discoveryState() on the OAuth
@@ -674,14 +674,14 @@ export class OAuthConnectionHandler {
       : new StreamableHTTPClientTransport(new URL(targetServer.url), options);
   }
 
-  // Drop the flow entry, clear the provider's pending URL via completeAuthorization(),
+  // Drop the flow entry, clear the provider's pending URL,
   // and close the transport that was started without awaiting.
   private cleanupPendingFlow(serverName: string): void {
     this.flows.delete(serverName);
     const pending = this.pendingFlows.get(serverName);
     if (!pending) return;
     this.pendingFlows.delete(serverName);
-    pending.provider.completeAuthorization();
+    pending.provider.clearAuthorizationUrl();
     pending.transport.close().catch((e: unknown) => {
       this.logger.debug("Error closing prior OAuth transport", {
         serverName,
@@ -811,9 +811,9 @@ export class OAuthConnectionHandler {
 
   /**
    * Start background polling for device flow authorization.
-   * Device flows require repeated calls to getAuthorizationCode() to trigger
-   * internal token polling. When the user authorizes, the provider returns
-   * DEVICE_FLOW_COMPLETE and we auto-complete the OAuth flow.
+   * Device flows require repeated calls to poll() to trigger internal token
+   * polling. When the user authorizes, the provider returns "complete" and we
+   * auto-complete the OAuth flow.
    */
   private startDeviceFlowPoller(serverName: string): void {
     const startedAt = Date.now();
@@ -821,7 +821,7 @@ export class OAuthConnectionHandler {
 
     const poll = async (): Promise<void> => {
       const pending = this.pendingFlows.get(serverName);
-      if (!pending) {
+      if (!pending || !isDeviceFlowProvider(pending.provider)) {
         // Flow was cancelled or completed externally
         return;
       }
@@ -837,8 +837,7 @@ export class OAuthConnectionHandler {
         return;
       }
 
-      const code = pending.provider.getAuthorizationCode();
-      if (code === DEVICE_FLOW_COMPLETE) {
+      if (pending.provider.poll() === "complete") {
         this.logger.debug(
           "Device flow authorization detected, auto-completing",
           { serverName },

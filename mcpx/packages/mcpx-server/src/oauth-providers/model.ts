@@ -19,8 +19,8 @@ export type McpxOAuthProviderI = Omit<OAuthClientProvider, "state"> & {
   type: OAuthProviderType;
   serverName: string;
   state(): string;
-  completeAuthorization(authorizationCode?: string): void;
-  getAuthorizationCode(): string | null;
+  /** Drops the pending authorization URL when the flow ends. */
+  clearAuthorizationUrl(): void;
   getAuthorizationUrl(): URL | null;
   getUserCode(): string | null; // Only for device flow
   /** Replaces scopes discovered from auth server metadata. */

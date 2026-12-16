@@ -98,15 +98,14 @@ describe("StaticOAuthProvider#redirectToAuthorization", () => {
     expect(authUrl.searchParams.get("prompt")?.split(" ")).toEqual(["consent"]);
   });
 
-  it("clears the stored URL when authorization completes", async () => {
+  it("clears the stored URL", async () => {
     const provider = makeProvider();
     await provider.redirectToAuthorization(
       new URL("https://github.com/login/oauth/authorize"),
     );
 
-    provider.completeAuthorization("auth-code");
+    provider.clearAuthorizationUrl();
 
     expect(provider.getAuthorizationUrl()).toBeNull();
-    expect(provider.getAuthorizationCode()).toBe("auth-code");
   });
 });

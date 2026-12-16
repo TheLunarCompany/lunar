@@ -38,7 +38,6 @@ export class DcrOAuthProvider implements McpxOAuthProviderI {
   private _state: string;
   private logger: Logger;
   private tokenStore: OAuthTokenStoreI;
-  private authorizationCode: string | null = null;
   private authorizationUrl: URL | null = null;
   private discoveredScopes: string[] = [];
   private extraAuthorizationParams: ExtraAuthorizationParams = {};
@@ -257,13 +256,8 @@ export class DcrOAuthProvider implements McpxOAuthProviderI {
     });
   }
 
-  completeAuthorization(authorizationCode?: string): void {
-    this.authorizationCode = authorizationCode || null;
+  clearAuthorizationUrl(): void {
     this.authorizationUrl = null; // flow is finishing; drop the pending URL
-  }
-
-  getAuthorizationCode(): string | null {
-    return this.authorizationCode;
   }
 
   getUserCode(): string | null {
