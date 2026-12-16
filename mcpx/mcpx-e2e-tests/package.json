@@ -5,7 +5,7 @@
   "overrides": {
     "glob": "^10.5.0",
     "qs": "6.14.2",
-    "axios": "^1.15.2",
+    "axios": "^1.20.0",
     "protobufjs": "7.6.1",
     "fast-uri": "3.1.2",
     "path-to-regexp": "8.4.0",
@@ -51,6 +51,6 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "@playwright/mcp": "^0.0.41",
-    "axios": "^1.15.2"
+    "axios": "^1.20.0"
   }
 }
