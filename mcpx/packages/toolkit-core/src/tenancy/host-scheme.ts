@@ -1,6 +1,13 @@
+import {
+  compileTenantTemplate,
+  isHostTemplate,
+  isTenantHostname,
+  TENANT_TOKEN,
+} from "@aigw/core/tenancy";
 import { z } from "zod";
 
-// Browser-safe: the UIs bundle this module, so it imports nothing but zod.
+// Browser-safe: the UIs bundle this module, so it imports nothing but zod and
+// the plain `@aigw/core/tenancy`.
 
 // Order matters: the first template that matches a host wins, so the router's
 // catch-all comes last.
@@ -18,22 +25,10 @@ export interface RenderHostInput {
   accountId: string;
 }
 
-const TENANT_TOKEN = "{tenant}";
-
-// A DNS label: no dots, and no dash at either end.
-const DNS_LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
-const TENANT_LABEL = `(${DNS_LABEL})`;
-// Two or more labels, the last one starting with a letter. A browser reads a
-// host whose last label starts with a digit as an IPv4 address (`10.0.0.1`,
-// `192.0.513`, `0xc0.0.2.1`), and no top-level domain does.
-const TENANT_HOSTNAME = new RegExp(
-  `^(?:${DNS_LABEL}\\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$`,
-);
-
 // A template is the install's own hostname for a surface, with one `{tenant}`
 // where the account id (a DNS label) goes, e.g.
 // `admin-{tenant}.aigateway.example.com`.
-const hostTemplateSchema = z.string().refine(isValidTemplate, {
+const hostTemplateSchema = z.string().refine(isHostTemplate, {
   message:
     "must be a lowercase hostname of at least two labels, the last starting with a letter, with exactly one {tenant} and otherwise only a-z, 0-9, '-' and '.'",
 });
@@ -81,7 +76,7 @@ export function buildHostScheme(templates: HostTemplates): HostScheme {
     // Match lowercase hostnames without a port or a trailing DNS root dot.
     const [hostWithoutPort = ""] = host.toLowerCase().split(":");
     const hostname = hostWithoutPort.replace(/\.$/, "");
-    if (!TENANT_HOSTNAME.test(hostname)) {
+    if (!isTenantHostname(hostname)) {
       return { kind: "unknown" };
     }
     for (const { surface, pattern } of matchers) {
@@ -111,28 +106,9 @@ export function buildHostScheme(templates: HostTemplates): HostScheme {
   return { parse, render, isAddressableAccountId };
 }
 
-// Lowercase only: hosts are lowercased before matching, so an uppercase
-// template could never match. With a sample account id in place of
-// `{tenant}`, the template must be a hostname `parse` accepts.
-function isValidTemplate(template: string): boolean {
-  const parts = template.split(TENANT_TOKEN);
-  return (
-    parts.length === 2 &&
-    TENANT_HOSTNAME.test(parts.join("a").replace(/\.$/, ""))
-  );
-}
-
 function compileTemplate(surface: TenantSurface, template: string): Matcher {
-  const [before = "", after = ""] = template
-    .replace(/\.$/, "")
-    .split(TENANT_TOKEN);
-  const pattern = new RegExp(
-    `^${escapeDots(before)}${TENANT_LABEL}${escapeDots(after)}$`,
-  );
-  return { surface, pattern };
-}
-
-// A valid template holds no regex metacharacter other than `.`.
-function escapeDots(part: string): string {
-  return part.replaceAll(".", "\\.");
+  return {
+    surface,
+    pattern: compileTenantTemplate(template.replace(/\.$/, "")),
+  };
 }

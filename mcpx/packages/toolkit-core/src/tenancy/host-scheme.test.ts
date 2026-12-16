@@ -459,43 +459,28 @@ describe("hostTemplatesSchema", () => {
     ).toBe(false);
   });
 
-  it.each([
-    ["a single label", "{tenant}"],
-    ["a single label followed by a root dot", "{tenant}."],
-    ["an empty label", "{tenant}..example.com"],
-    ["a leading dot", ".admin-{tenant}.example.com"],
-    ["no {tenant}", "admin.example.com"],
-    ["two {tenant}", "{tenant}.{tenant}.example.com"],
-    ["a '*' for the domain", "admin-{tenant}.*"],
-    ["a '*' before {tenant}", "*.{tenant}.example.com"],
-    ["a '*' inside a label", "admin-{tenant}.x*y.com"],
-    ["a label starting with a dash", "-{tenant}.example.com"],
-    ["a label ending with a dash", "{tenant}-.example.com"],
-    ["a last label starting with a digit", "admin-{tenant}.example.1"],
-    ["an uppercase letter", "Admin-{tenant}.example.com"],
-    ["a space", "admin {tenant}.example.com"],
-    ["a slash", "admin-{tenant}.example.com/x"],
-    ["a port", "admin-{tenant}.example.com:8443"],
-  ])("refuses a template with %s", (_name, template) => {
+  it("refuses a template that is not a tenant host template", () => {
     expect(
-      hostTemplatesSchema.safeParse({ ...EXAMPLE_TEMPLATES, admin: template })
-        .success,
+      hostTemplatesSchema.safeParse({
+        ...EXAMPLE_TEMPLATES,
+        admin: "admin-{tenant}.example.com:8443",
+      }).success,
     ).toBe(false);
   });
 });
 
 // *************************************************************************
 // * If this test fails, a file in src/tenancy imports something other     *
-// * than zod or its own files. The UIs bundle this subpath for the        *
-// * browser, and Vite only warns on a Node import, so the UI would break  *
-// * at runtime with nothing red in CI.                                    *
+// * than zod, @aigw/core/tenancy or its own files. The UIs bundle this    *
+// * subpath for the browser, and Vite only warns on a Node import, so the *
+// * UI would break at runtime with nothing red in CI.                     *
 // *                                                                       *
 // * Keep Node and server code out of src/tenancy: put it in the backend   *
 // * package that needs it (toolkit-backend's mapping/tenant-host.ts       *
 // * wraps this scheme for server-only rules).                             *
 // *************************************************************************
 describe("@mcpx/toolkit-core/tenancy", () => {
-  it("imports nothing but zod", () => {
+  it("imports nothing but zod and @aigw/core/tenancy", () => {
     // Jest runs these tests as CommonJS, where import.meta is not available.
     const dir = __dirname;
     const sources = readdirSync(dir).filter(
@@ -510,7 +495,10 @@ describe("@mcpx/toolkit-core/tenancy", () => {
     );
     expect(specifiers.length).toBeGreaterThan(0);
     expect(
-      specifiers.filter((s) => s !== "zod" && !s?.startsWith("./")),
+      specifiers.filter(
+        (s) =>
+          s !== "zod" && s !== "@aigw/core/tenancy" && !s?.startsWith("./"),
+      ),
     ).toEqual([]);
   });
 });

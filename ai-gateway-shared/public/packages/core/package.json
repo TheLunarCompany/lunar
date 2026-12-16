@@ -44,6 +44,10 @@
     "./http": {
       "import": "./dist/http/index.js",
       "types": "./dist/http/index.d.ts"
+    },
+    "./tenancy": {
+      "import": "./dist/tenancy/index.js",
+      "types": "./dist/tenancy/index.d.ts"
     }
   },
   "scripts": {
