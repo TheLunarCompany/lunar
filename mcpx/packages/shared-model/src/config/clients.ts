@@ -16,6 +16,7 @@ export interface NameNormalizationEntry {
 }
 
 export const AGENT_REGISTRY: NameNormalizationEntry[] = [
+  { canonicalName: "Claude Desktop", patterns: ["local-agent-mode"] },
   { canonicalName: "Cursor",         patterns: ["cursor"] },
   { canonicalName: "VSCode",         patterns: ["vscode", "vs-code" ,"vs code", "visual studio code"] },
   { canonicalName: "Claude Code",    patterns: ["claude-code", "claude code"] },

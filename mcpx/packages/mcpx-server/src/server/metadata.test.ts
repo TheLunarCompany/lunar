@@ -1,5 +1,8 @@
 import { extractMetadata, isProbeClient } from "./metadata.js";
 import { IncomingHttpHeaders } from "http";
+import { ManualClock } from "@aigw/core/time";
+import { noOpLogger } from "@aigw/core/logging";
+import { SystemStateTracker } from "../services/system-state.js";
 
 describe("metadata extraction", () => {
   describe("extractMetadata", () => {
@@ -172,6 +175,67 @@ describe("metadata extraction", () => {
       expect(clientNameFromMetadata("Claude")).toBe("Claude Desktop");
       expect(clientNameFromMetadata("anthropic")).toBe("Claude Desktop");
       expect(clientNameFromMetadata("anthropic ai")).toBe("Claude Desktop");
+    });
+
+    it.each([
+      "local-agent-mode-mcpx",
+      "local-agent-mode-cursor",
+      "local-agent-mode-claude-code",
+    ])("classifies %s as Claude Desktop", (name) => {
+      expect(clientNameFromMetadata(name)).toBe("Claude Desktop");
+    });
+
+    it("classifies local agent mode through mcp-remote and preserves adapter metadata", () => {
+      const metadata = extractMetadata(
+        {},
+        {
+          params: {
+            protocolVersion: "0.1.0",
+            clientInfo: {
+              name: "local-agent-mode-mcpx (via mcp-remote 0.1.15)",
+              version: "1.0.0",
+            },
+          },
+        },
+      );
+
+      expect(metadata.clientInfo.name).toBe("Claude Desktop");
+      expect(metadata.clientInfo.adapter?.name).toBe("mcp-remote");
+      expect(metadata.clientInfo.adapter?.version?.version).toBe("0.1.15");
+    });
+
+    it("groups chat and local agent mode into one Claude Desktop agent with both sessions", () => {
+      const tracker = new SystemStateTracker(new ManualClock(), noOpLogger);
+      const sessions: [string, string][] = [
+        ["chat-session", "claude"],
+        ["agent-session", "local-agent-mode-mcpx"],
+      ];
+      for (const [sessionId, name] of sessions) {
+        const metadata = extractMetadata(
+          {},
+          {
+            params: {
+              protocolVersion: "0.1.0",
+              clientInfo: { name, version: "1.0.0" },
+            },
+          },
+        );
+        tracker.recordClientConnected({
+          sessionId,
+          client: {
+            clientId: metadata.clientId,
+            clientInfo: { name: metadata.clientInfo.name },
+          },
+        });
+      }
+
+      expect(tracker.export().connectedClientClusters).toEqual([
+        expect.objectContaining({
+          identityType: "clientName",
+          clientName: "Claude Desktop",
+          sessionIds: ["chat-session", "agent-session"],
+        }),
+      ]);
     });
 
     it("returns the raw name for unknown clients", () => {
