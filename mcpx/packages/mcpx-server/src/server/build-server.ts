@@ -19,6 +19,10 @@ import { buildCatalogRouter } from "./catalog.js";
 import { buildDownstreamTransportsRouter } from "./downstream-transports.js";
 import { buildSkillsRouter } from "./skills.js";
 import { bindUIWebsocket } from "./ws-ui.js";
+import {
+  buildConnectionCloseMiddleware,
+  buildHealthcheckHandler,
+} from "./shutdown-http.js";
 import { LOG_FLAGS } from "../log-flags.js";
 
 export async function buildMcpxServer(
@@ -34,6 +38,8 @@ export async function buildMcpxServer(
   // must be allowed longer than the keep-alive idle window.
   server.keepAliveTimeout = env.HTTP_KEEP_ALIVE_TIMEOUT_MS;
   server.headersTimeout = env.HTTP_KEEP_ALIVE_TIMEOUT_MS + 5_000;
+  // Idle keep-alive sockets would otherwise outlive the shutdown; busy ones close after their response.
+  services.onShutdownStart(() => server.closeIdleConnections());
 
   // Configure CORS for UI requests
   // Default to localhost:5173 (UI dev server) if CORS_ORIGINS is not set
@@ -69,11 +75,10 @@ export async function buildMcpxServer(
       env.ACCESS_LOG_LEVEL,
     ),
   );
+  app.use(buildConnectionCloseMiddleware(services));
   app.use(express.json()); // Crucial - MCP routes expect JSON bodies!
 
-  app.get("/healthcheck", (_: express.Request, res: express.Response) => {
-    res.send({ status: "OK" });
-  });
+  app.get("/healthcheck", buildHealthcheckHandler(services));
 
   const authGuard = buildApiKeyGuard(config, logger, env.AUTH_KEY);
 

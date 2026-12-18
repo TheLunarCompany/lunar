@@ -5,6 +5,7 @@ import {
   type RecordedAuditLogEvent,
 } from "@mcpx/shared-model";
 import {
+  auditLogBatchAckSchema,
   listAuditLogsAckSchema,
   WEBAPP_BOUND_EVENTS,
   wrapInEnvelope,
@@ -15,6 +16,7 @@ import {
 import { Logger } from "winston";
 import { AuditLog } from "../../model/audit-log-type.js";
 import { HubSocketAdapter } from "../saved-setups-client.js";
+import { sendFinalAcked } from "../final-acked-send.js";
 import {
   AuditLogPersistence,
   AuditLogReadOptions,
@@ -33,13 +35,21 @@ export interface AuditLogHubSocket extends HubSocketAdapter {
 // Enterprise audit log: the hub stores it in Postgres, so it survives a pod replacement.
 export class HubAuditLogPersistence implements AuditLogPersistence {
   private readonly getSocket: () => AuditLogHubSocket | null;
+  private readonly waitForSocket: (params: {
+    timeoutMs: number;
+  }) => Promise<AuditLogHubSocket | null>;
   private readonly logger: Logger;
 
   constructor(params: {
     getSocket: () => AuditLogHubSocket | null;
+    // The final acked flush waits for an authenticated Hub, within its ack budget.
+    waitForSocket: (params: {
+      timeoutMs: number;
+    }) => Promise<AuditLogHubSocket | null>;
     logger: Logger;
   }) {
     this.getSocket = params.getSocket;
+    this.waitForSocket = params.waitForSocket;
     this.logger = params.logger.child({
       component: "HubAuditLogPersistence",
     });
@@ -56,14 +66,56 @@ export class HubAuditLogPersistence implements AuditLogPersistence {
       });
       return;
     }
-    const recorded = this.validEvents(events);
-    for (const batch of chunk(recorded, AUDIT_LOG_BATCH_MAX_EVENTS)) {
+    const batches = chunk(this.validEvents(events), AUDIT_LOG_BATCH_MAX_EVENTS);
+    for (const batch of batches) {
       const payload: AuditLogBatchPayload = { events: batch };
       socket.emit(
         WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH,
         wrapInEnvelope({ payload }),
       );
     }
+  }
+
+  // Waits for the Hub, then sends every chunk together, all within one ack budget.
+  async persistFinal(events: AuditLog[]): Promise<"requeue" | void> {
+    const batches = chunk(this.validEvents(events), AUDIT_LOG_BATCH_MAX_EVENTS);
+    if (batches.length === 0) return;
+    return sendFinalAcked({
+      what: "audit log batch",
+      eventCount: batches.flat().length,
+      logger: this.logger,
+      waitForSocket: this.waitForSocket,
+      send: ({ socket, timeoutMs }) =>
+        this.sendAcked({ socket, batches, timeoutMs }),
+    });
+  }
+
+  // Chunks go out together so one slow ack costs one timeout; resolves to the events not acked.
+  private async sendAcked(params: {
+    socket: AuditLogHubSocket;
+    batches: RecordedAuditLogEvent[][];
+    timeoutMs: number;
+  }): Promise<number> {
+    const { socket, batches, timeoutMs } = params;
+    const results = await Promise.allSettled(
+      batches.map(async (batch) => {
+        const payload: AuditLogBatchPayload = { events: batch };
+        const ack = await socket.emitWithAck(
+          WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH,
+          wrapInEnvelope({ payload }),
+          { timeoutMs },
+        );
+        const parsed = auditLogBatchAckSchema.safeParse(ack);
+        if (!parsed.success || !parsed.data.success) {
+          throw new Error("Hub did not ack audit log batch");
+        }
+      }),
+    );
+    return results.reduce(
+      (sum, result, i) =>
+        result.status === "rejected" ? sum + (batches[i]?.length ?? 0) : sum,
+      0,
+    );
   }
 
   async read({ eventTypes, limit }: AuditLogReadOptions): Promise<AuditLog[]> {

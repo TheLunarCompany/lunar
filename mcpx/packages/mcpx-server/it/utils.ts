@@ -27,6 +27,10 @@ import { TargetServer } from "../src/model/target-servers.js";
 import { AuthGuard, noOpAuthGuard } from "../src/server/auth.js";
 import { buildDownstreamTransportsRouter } from "../src/server/downstream-transports.js";
 import { buildControlPlaneAppConfigRouter } from "../src/server/control-plane-app-config.js";
+import {
+  buildConnectionCloseMiddleware,
+  buildHealthcheckHandler,
+} from "../src/server/shutdown-http.js";
 import { buildControlPlaneRouter } from "../src/server/control-plane.js";
 import { Services } from "../src/services/services.js";
 import {
@@ -403,6 +407,8 @@ export function getTestHarness(props: TestHarnessProps = {}): TestHarness {
   httpServer.keepAliveTimeout = 100;
   app.use(express.json());
   app.use(accessLogFor(mcpxLogger));
+  app.use(buildConnectionCloseMiddleware(services));
+  app.get("/healthcheck", buildHealthcheckHandler(services));
   app.use(oauthRouter);
   app.use(downstreamTransportsRouter);
   app.use(controlPlaneRouter);

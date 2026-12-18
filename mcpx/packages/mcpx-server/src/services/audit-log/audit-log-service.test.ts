@@ -17,7 +17,33 @@ export class InMemoryAuditLogPersistence implements AuditLogPersistence {
 
   async initialize(): Promise<void> {}
 
+  readonly calls: ("persist" | "persistFinal")[] = [];
+  private gate: Promise<void> | null = null;
+  private handBack = { next: false };
+
+  handBackNextPersist(): void {
+    this.handBack.next = true;
+  }
+
+  holdPersists(): () => void {
+    const latch = createLatch();
+    this.gate = latch.promise;
+    return latch.resolve;
+  }
+
   async persist(events: AuditLog[]): Promise<void> {
+    this.calls.push("persist");
+    await this.gate;
+    this.events.push(...events);
+  }
+
+  async persistFinal(events: AuditLog[]): Promise<"requeue" | void> {
+    this.calls.push("persistFinal");
+    await this.gate;
+    if (this.handBack.next) {
+      this.handBack.next = false;
+      return "requeue";
+    }
     this.events.push(...events);
   }
 
@@ -61,6 +87,47 @@ describe("AuditLogService", () => {
     delete process.env["VERSION"];
     delete process.env["INSTANCE_ID"];
     persistence.clear();
+  });
+
+  describe("flushFinal", () => {
+    it("waits for a running flush, then sends with persistFinal", async () => {
+      const release = persistence.holdPersists();
+      auditLogService.log({
+        eventType: "target_server_added",
+        payload: { name: "first" },
+      });
+      const running = auditLogService["flushPlain"]();
+      await new Promise((resolve) => setImmediate(resolve));
+      auditLogService.log({
+        eventType: "target_server_added",
+        payload: { name: "second" },
+      });
+
+      const final = auditLogService.flushFinal();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(persistence.calls).toEqual(["persist"]);
+
+      release();
+      await running;
+      await final;
+
+      expect(persistence.calls).toEqual(["persist", "persistFinal"]);
+      expect(persistence.getEvents()).toHaveLength(2);
+    });
+
+    it("keeps events the persistence hands back for the next flush", async () => {
+      persistence.handBackNextPersist();
+      auditLogService.log({
+        eventType: "target_server_added",
+        payload: { name: "kept" },
+      });
+
+      await auditLogService.flushFinal();
+      expect(persistence.getEvents()).toEqual([]);
+
+      await auditLogService.flushFinal();
+      expect(persistence.getEvents()).toHaveLength(1);
+    });
   });
 
   describe("buffer operations", () => {
@@ -122,6 +189,7 @@ describe("AuditLogService", () => {
         persist: async () => {
           throw persistError;
         },
+        persistFinal: async () => {},
         read: async () => [],
       };
       const failingService = new AuditLogService(
@@ -149,6 +217,7 @@ describe("AuditLogService", () => {
           await releasePersist.promise;
           order.push("persisted");
         },
+        persistFinal: async () => {},
         read: async () => [],
       };
       const service = new AuditLogService(

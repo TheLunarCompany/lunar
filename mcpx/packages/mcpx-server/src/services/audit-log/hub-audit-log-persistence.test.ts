@@ -20,6 +20,7 @@ interface Sent {
 class FakeHubSocket implements AuditLogHubSocket {
   readonly emitted: Sent[] = [];
   readonly asked: Sent[] = [];
+  readonly askedTimeoutsMs: (number | undefined)[] = [];
   constructor(private readonly ack: unknown = { success: true, events: [] }) {}
 
   emit(
@@ -29,9 +30,42 @@ class FakeHubSocket implements AuditLogHubSocket {
     this.emitted.push({ event, envelope });
   }
 
-  async emitWithAck(event: string, envelope: unknown): Promise<unknown> {
+  async emitWithAck(
+    event: string,
+    envelope: unknown,
+    options?: { timeoutMs?: number },
+  ): Promise<unknown> {
     this.asked.push({ event, envelope: envelope as Sent["envelope"] });
+    this.askedTimeoutsMs.push(options?.timeoutMs);
     return this.ack;
+  }
+}
+
+// Holds every ack until released; a chunk can also be scripted to reject like a timeout.
+class HoldingHubSocket implements AuditLogHubSocket {
+  readonly calls: { event: string; timeoutMs: number | undefined }[] = [];
+  private readonly pending: {
+    resolve: (ack: unknown) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+
+  emit(): void {}
+
+  emitWithAck(
+    event: string,
+    _envelope: unknown,
+    options?: { timeoutMs?: number },
+  ): Promise<unknown> {
+    this.calls.push({ event, timeoutMs: options?.timeoutMs });
+    return new Promise((resolve, reject) => {
+      this.pending.push({ resolve, reject });
+    });
+  }
+
+  settle(params: { index: number; error?: Error }): void {
+    const entry = this.pending[params.index]!;
+    if (params.error) entry.reject(params.error);
+    else entry.resolve({ success: true });
   }
 }
 
@@ -48,6 +82,7 @@ function persistenceWith(
 ): HubAuditLogPersistence {
   return new HubAuditLogPersistence({
     getSocket: () => socket,
+    waitForSocket: async () => socket,
     logger: noOpLogger,
   });
 }
@@ -103,6 +138,92 @@ describe("HubAuditLogPersistence.persist", () => {
     await expect(
       persistenceWith(null).persist([serverAdded("slack")]),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("HubAuditLogPersistence.persistFinal", () => {
+  const manyEvents = () =>
+    Array.from({ length: 1_200 }, (_, i) => serverAdded(`s${i}`));
+
+  it("sends every chunk with emitWithAck in parallel", async () => {
+    const socket = new HoldingHubSocket();
+    const done = persistenceWith(socket).persistFinal(manyEvents());
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(socket.calls.map((c) => c.event)).toEqual([
+      "audit-log-batch",
+      "audit-log-batch",
+      "audit-log-batch",
+    ]);
+    // Each ack gets what is left of the one 5s budget.
+    for (const { timeoutMs } of socket.calls) {
+      expect(timeoutMs).toBeGreaterThan(4_900);
+      expect(timeoutMs).toBeLessThanOrEqual(5000);
+    }
+
+    [0, 1, 2].forEach((index) => socket.settle({ index }));
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it("completes the other chunks when one never acks", async () => {
+    const socket = new HoldingHubSocket();
+    const done = persistenceWith(socket).persistFinal(manyEvents());
+
+    await new Promise((resolve) => setImmediate(resolve));
+    socket.settle({ index: 0 });
+    socket.settle({ index: 1, error: new Error("ack timeout") });
+    socket.settle({ index: 2 });
+
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it("hands the events back when the Hub doesn't come back", async () => {
+    await expect(
+      persistenceWith(null).persistFinal([serverAdded("slack")]),
+    ).resolves.toBe("requeue");
+  });
+
+  it("waits for the Hub to authenticate, then sends with ack", async () => {
+    const socket = new FakeHubSocket({ success: true });
+    const asked: number[] = [];
+    const persistence = new HubAuditLogPersistence({
+      getSocket: () => null,
+      waitForSocket: async ({ timeoutMs }) => {
+        asked.push(timeoutMs);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return socket;
+      },
+      logger: noOpLogger,
+    });
+
+    await persistence.persistFinal([serverAdded("slack")]);
+
+    expect(asked).toEqual([5000]);
+    expect(socket.asked.map((s) => s.event)).toEqual(["audit-log-batch"]);
+    expect(socket.emitted).toEqual([]);
+    // The wait and the ack share one 5s budget.
+    // A timer can fire ~1ms early, so the margin stays well inside the 150ms wait.
+    expect(socket.askedTimeoutsMs[0]).toBeLessThanOrEqual(4_900);
+  });
+
+  it("does not wait for the Hub when every event is invalid", async () => {
+    const waited: number[] = [];
+    const persistence = new HubAuditLogPersistence({
+      getSocket: () => null,
+      waitForSocket: async ({ timeoutMs }) => {
+        waited.push(timeoutMs);
+        return null;
+      },
+      logger: noOpLogger,
+    });
+    const invalid = {
+      eventType: "tool_used",
+      payload: {},
+    } as unknown as AuditLog;
+
+    await persistence.persistFinal([invalid]);
+
+    expect(waited).toEqual([]);
   });
 });
 

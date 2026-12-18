@@ -26,20 +26,15 @@ is_container_privileged() {
     [ "$num_caps" -gt 36 ]
 }
 
-cleanup() {
-    echo "Cleanup called..."
-    if [ -n "$APP_PID" ]; then
-        echo "Attempting to stop application (PID $APP_PID)..."
-        # Send TERM, then wait a bit, then KILL if still alive
-        kill "$APP_PID" >/dev/null 2>&1
-        sleep 0.5
-        ( kill -0 "$APP_PID" >/dev/null 2>&1 && kill -9 "$APP_PID" >/dev/null 2>&1 ) || true
-        wait "$APP_PID" 2>/dev/null || true
-        echo "Application stopped."
-        APP_PID=""
+# Hand the signal to the app and let its own graceful shutdown run; the
+# orchestrator's grace period (Kubernetes, docker stop) bounds how long it takes.
+forward_signal() {
+    if [ -z "$APP_PID" ]; then
+        echo "ENTRYPOINT: Signal $1 received before the app started, exiting..."
+        exit "$2"
     fi
-
-    echo "Cleanup finished."
+    echo "ENTRYPOINT: Signal $1 received, passing TERM to the application (PID $APP_PID)..."
+    kill "$APP_PID" 2>/dev/null || true
 }
 
 wait_for_docker() {
@@ -75,11 +70,9 @@ wait_for_docker() {
 }
 
 # --- Trap signals for graceful shutdown ---
-# Ensure cleanup runs on exit, regardless of how the script exits.
-# Note: 'exit' trap is bash-specific, using TERM/INT/QUIT is more portable for sh.
-trap 'echo "ENTRYPOINT: Signal INT received, cleaning up..."; cleanup; exit 130' INT
-trap 'echo "ENTRYPOINT: Signal TERM received, cleaning up..."; cleanup; exit 143' TERM
-trap 'echo "ENTRYPOINT: Signal QUIT received, cleaning up..."; cleanup; exit 131' QUIT
+trap 'forward_signal INT 130' INT
+trap 'forward_signal TERM 143' TERM
+trap 'forward_signal QUIT 131' QUIT
 
 GENERATED_INSTANCE_ID="mcpx-$(hexdump -n 6 -v -e '/1 "%02x"' /dev/urandom | head -c 12)"
 MCPX_VERSION="$(cat /tmp/version.env)"
@@ -102,8 +95,12 @@ log_entrypoint "launching app"
 
 exec "$@" & # Run the main app in the background
 APP_PID=$!
-wait $APP_PID
-APP_EXIT_CODE=$?
+# A trapped signal ends `wait` early, so keep waiting until the app itself has exited.
+while :; do
+    APP_EXIT_CODE=0
+    wait "$APP_PID" || APP_EXIT_CODE=$?
+    kill -0 "$APP_PID" 2>/dev/null || break
+done
 
 echo "Application (PID $APP_PID) exited with code $APP_EXIT_CODE."
 

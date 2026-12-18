@@ -157,6 +157,9 @@ function registerTransportRoutes(
   }
 
   router.post(basePath, authGuard, async (req, res) => {
+    // Counted until the response closes, so shutdown can wait for it.
+    const leave = services.inFlightRequests.enter();
+    res.once("close", leave);
     const sessionId = getSessionIdFromHeaders(req.headers);
     const metadata = extractMetadata(req.headers, req.body);
 
@@ -287,6 +290,8 @@ function registerTransportRoutes(
 
   // Handle DELETE requests for session termination
   router.delete(basePath, authGuard, async (req, res) => {
+    const leave = services.inFlightRequests.enter();
+    res.once("close", leave);
     const sessionId = getSessionIdFromHeaders(req.headers);
     if (!sessionId) {
       respondMissingSessionId(res);

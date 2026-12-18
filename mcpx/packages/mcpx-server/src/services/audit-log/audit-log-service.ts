@@ -8,6 +8,8 @@ import {
 import { matchesEventTypeFilter } from "./audit-log-filter.js";
 import { TelemetryLogger } from "@aigw/core/logging";
 
+type AuditLogSend = (events: AuditLog[]) => Promise<"requeue" | void>;
+
 export class AuditLogService {
   private buffer: AuditLog[] = [];
   private flushIntervalMs: number;
@@ -30,13 +32,22 @@ export class AuditLogService {
   }
 
   // Flushes run one at a time, so shutdown's final flush waits for one the timer already started.
-  private flush(): Promise<void> {
-    const flushed = this.flushChain.then(() => this.persistBuffer());
+  private flush(send: AuditLogSend): Promise<void> {
+    const flushed = this.flushChain.then(() => this.persistBuffer(send));
     this.flushChain = flushed.catch(() => undefined);
     return flushed;
   }
 
-  private async persistBuffer(): Promise<void> {
+  private flushPlain(): Promise<void> {
+    return this.flush((events) => this.persistence.persist(events));
+  }
+
+  // Waits for the store to confirm; for the last send before the process exits.
+  flushFinal(): Promise<void> {
+    return this.flush((events) => this.persistence.persistFinal(events));
+  }
+
+  private async persistBuffer(send: AuditLogSend): Promise<void> {
     // Check if buffer has events to flush
     if (this.buffer.length === 0) {
       return;
@@ -49,7 +60,10 @@ export class AuditLogService {
     this.buffer = [];
 
     try {
-      await this.persistence.persist(eventsToFlush);
+      const outcome = await send(eventsToFlush);
+      // Handed back: keep them ahead of anything logged since, for the next flush.
+      if (outcome === "requeue")
+        this.buffer = [...eventsToFlush, ...this.buffer];
     } catch (error) {
       this.logger.error("Error during audit log persistence", { error });
       throw error;
@@ -105,7 +119,7 @@ export class AuditLogService {
     // Start new timer that calls flush every flushIntervalMs
     this.flushTimer = setInterval(async () => {
       try {
-        await this.flush();
+        await this.flushPlain();
       } catch (error) {
         this.logger.warn("Error during periodic audit log flush", { error });
       }
@@ -125,7 +139,7 @@ export class AuditLogService {
     }
 
     // Final flush on shutdown
-    await this.flush();
+    await this.flushPlain();
     this.logger.info("AuditLogService shutdown complete");
   }
 }

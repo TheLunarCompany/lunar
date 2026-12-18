@@ -18,11 +18,13 @@ export {
 } from "./webapp-bound/saved-setups-ack.js";
 export {
   auditLogBatchPayloadSchema,
+  auditLogBatchAckSchema,
   listAuditLogsPayloadSchema,
   listAuditLogsAckSchema,
 } from "./webapp-bound/audit-log.js";
 export type {
   AuditLogBatchPayload,
+  AuditLogBatchAck,
   ListAuditLogsPayload,
   ListAuditLogsAck,
 } from "./webapp-bound/audit-log.js";
@@ -90,12 +92,16 @@ export type {
   SpaceKind,
 } from "./mcpx-bound/set-identity.js";
 export type { McpxBehaviorSettings } from "./mcpx-bound/set-mcpx-behavior.js";
-export { toolCallErrorType } from "./webapp-bound/tool-call-batch.js";
+export {
+  toolCallErrorType,
+  toolCallBatchAckSchema,
+} from "./webapp-bound/tool-call-batch.js";
 export type {
   ToolCallErrorType,
   ToolCallEvent,
   ToolCallEventInput,
   ToolCallBatchPayload,
+  ToolCallBatchAck,
 } from "./webapp-bound/tool-call-batch.js";
 export {
   saveOAuthTokenAckSchema,

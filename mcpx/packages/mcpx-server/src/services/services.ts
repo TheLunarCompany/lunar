@@ -56,12 +56,16 @@ import {
 } from "./capability-resolver.js";
 import { buildSkillServices, SkillServices } from "./skills/index.js";
 import { BehaviorService } from "./behavior-service.js";
+import { InFlightRequests } from "./in-flight-requests.js";
+import { shutdownBudget } from "./shutdown-budget.js";
+import { runShutdownSequence, ShutdownStep } from "./shutdown-sequence.js";
 
 export interface ServicesOptions {
   hubUrl?: string;
 }
 
 export class Services {
+  private shutdownStartListeners: Array<() => void> = [];
   private _sessions: SessionsManager;
   private _upstreamHandler: UpstreamHandler;
   private _permissionManager: PermissionManager;
@@ -85,6 +89,7 @@ export class Services {
   private _internalCapabilities: InternalCapabilitiesService;
   private _skills: SkillServices;
   private _toolTokenEstimator: ToolTokenEstimator;
+  private _inFlight: InFlightRequests;
 
   private logger: TelemetryLogger;
   private initialized = false;
@@ -148,6 +153,8 @@ export class Services {
     const auditLogPersistence: AuditLogPersistence = env.IS_ENTERPRISE
       ? new HubAuditLogPersistence({
           getSocket: () => this._hubService.getSocketAdapter(),
+          waitForSocket: (params) =>
+            this._hubService.waitForSocketAdapter(params),
           logger,
         })
       : new FileAuditLogPersistence(
@@ -352,6 +359,7 @@ export class Services {
     );
 
     this.logger = logger;
+    this._inFlight = new InFlightRequests({ logger });
     startupLogger.info("Services constructed");
   }
 
@@ -532,36 +540,105 @@ export class Services {
     });
   }
 
+  // Listeners run synchronously as shutdown begins, right after sessions stop accepting.
+  onShutdownStart(listener: () => void): void {
+    this.shutdownStartListeners.push(listener);
+  }
+
   async shutdown(): Promise<void> {
     this.logger.info("Shutting down services...");
+    const { drainMs } = shutdownBudget(env.MCPX_SHUTDOWN_GRACE_SECONDS);
 
     // First, before upstreams go away: a late request must not restore or
     // create a downstream session on a process that is exiting.
-    this._sessions.stopAcceptingSessions();
-    this._systemStateTracker.stopRetentionSweep();
-    this._skills.projector.shutdown();
-    this._capabilityResolver.shutdown();
-    this._capabilityRegistry.shutdown();
+    const begin: ShutdownStep[] = [
+      {
+        name: "stopAcceptingSessions",
+        run: () => this._sessions.stopAcceptingSessions(),
+      },
+      {
+        name: "hubBeginShutdown",
+        run: () => this._hubService.beginShutdown(),
+      },
+      ...this.shutdownStartListeners.map((listener) => ({
+        name: "shutdownStartListener",
+        run: listener,
+      })),
+    ];
+    // Sends what is buffered while the hub socket is likely still ours, during the drain.
+    const earlySend: ShutdownStep = {
+      name: "earlySend",
+      run: () => this.flushAcked(),
+    };
+    const drain: ShutdownStep = {
+      name: "drain",
+      run: async () => {
+        await this._inFlight.drain({ timeoutMs: drainMs });
+      },
+    };
+    const finalSend: ShutdownStep = {
+      name: "finalSend",
+      run: () => this.flushAcked(),
+    };
+    const teardown: ShutdownStep[] = [
+      {
+        name: "stopRetentionSweep",
+        run: () => this._systemStateTracker.stopRetentionSweep(),
+      },
+      {
+        name: "skillsProjector",
+        run: () => this._skills.projector.shutdown(),
+      },
+      {
+        name: "capabilityResolver",
+        run: () => this._capabilityResolver.shutdown(),
+      },
+      {
+        name: "capabilityRegistry",
+        run: () => this._capabilityRegistry.shutdown(),
+      },
+      {
+        name: "upstreamHandler",
+        run: () => this._upstreamHandler.shutdown(),
+      },
+      { name: "sessions", run: () => this._sessions.shutdown() },
+      // Close all connections (including UI socket)
+      { name: "connections", run: () => this._connections.shutdown() },
+      // Plain flush of rows recorded since the acked send, then disconnect from the hub.
+      {
+        name: "auditLogService",
+        run: () => this._auditLogService.shutdown(),
+      },
+      { name: "hubService", run: () => this._hubService.shutdown() },
+    ];
 
-    await this._upstreamHandler.shutdown();
-    await this._sessions.shutdown();
-
-    // Close all connections (including UI socket)
-    this._connections.shutdown();
-
-    // Shutdown audit log service
-    await this._auditLogService.shutdown();
-
-    // Disconnect from Hub
-    await this._hubService.shutdown();
+    await runShutdownSequence({
+      logger: this.logger,
+      begin,
+      earlySend,
+      drain,
+      finalSend,
+      teardown,
+    });
 
     this.logger.info("All services shut down successfully");
+  }
+
+  private async flushAcked(): Promise<void> {
+    await Promise.all([
+      this._auditLogService.flushFinal(),
+      this._hubService.flushFinal(),
+    ]);
   }
 
   ensureInitialized(): void {
     if (!this.initialized) {
       throw new Error("Services not initialized");
     }
+  }
+
+  get inFlightRequests(): InFlightRequests {
+    return this._inFlight;
   }
 
   get sessions(): SessionsManager {

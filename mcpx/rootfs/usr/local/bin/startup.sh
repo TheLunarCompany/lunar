@@ -112,8 +112,12 @@ case "${BUILD_SCOPE}" in
 
         trap 'kill "${ui_pid}" "${server_pid}" 2>/dev/null || true' INT TERM
 
-        server_exit=0
-        wait "${server_pid}" || server_exit=$?
+        # A trapped signal ends `wait` early, so keep waiting until the server has exited.
+        while :; do
+            server_exit=0
+            wait "${server_pid}" || server_exit=$?
+            kill -0 "${server_pid}" 2>/dev/null || break
+        done
 
         kill "${ui_pid}" 2>/dev/null || true
         wait "${ui_pid}" 2>/dev/null || true

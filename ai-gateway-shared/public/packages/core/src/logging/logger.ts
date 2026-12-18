@@ -178,6 +178,27 @@ function redactSensitiveFields(normalizedKeys: ReadonlySet<string>): Format {
 
 export interface TelemetryLogger extends Logger {
   get telemetry(): Logger;
+  // Closes the logger and waits, up to timeoutMs, for telemetry already logged to reach Loki.
+  flushAndClose(params: { timeoutMs: number }): Promise<void>;
+}
+
+// Resolves when `work` settles or after timeoutMs, whichever comes first; never rejects.
+async function settleWithin(params: {
+  work: Promise<unknown>;
+  timeoutMs: number;
+}): Promise<void> {
+  const timers: NodeJS.Timeout[] = [];
+  const deadline = new Promise<void>((resolve) => {
+    timers.push(setTimeout(resolve, params.timeoutMs));
+  });
+  await Promise.race([
+    params.work.then(
+      () => undefined,
+      () => undefined,
+    ),
+    deadline,
+  ]);
+  timers.forEach((id) => clearTimeout(id));
 }
 
 export interface TelemetryOptions {
@@ -217,6 +238,7 @@ export const noOpLogger: TelemetryLogger = Object.assign(
   createLogger({ silent: true }),
   {
     telemetry: noOpTelemetryLogger,
+    flushAndClose: async (): Promise<void> => {},
   },
 );
 
@@ -259,6 +281,9 @@ export function buildLogger(
   if (!props.telemetry) {
     return Object.assign(baseLogger, {
       telemetry: noOpLogger,
+      flushAndClose: async (): Promise<void> => {
+        baseLogger.close();
+      },
     });
   }
 
@@ -272,6 +297,9 @@ export function buildLogger(
       basicAuth: `${telemetry.user}:${telemetry.password}`,
       labels: { ...telemetry.labels, component: componentLabel },
       json: true,
+      // Otherwise winston-loki exits the process on SIGTERM once it flushes, cutting the
+      // service's own graceful shutdown short; flushAndClose() below waits for Loki instead.
+      gracefulShutdown: false,
       // Only set level if provided to avoid overriding defaults
       ...(level ? { level } : {}),
     });
@@ -299,15 +327,28 @@ export function buildLogger(
   });
 
   const originalClose = baseLogger.close.bind(baseLogger);
+  // One close for both entry points; `pushes` are the Loki transports' final sends.
+  const closing: { pushes: Promise<unknown> | null } = { pushes: null };
+  const closeAll = (): Promise<unknown> => {
+    if (closing.pushes) return closing.pushes;
+    const pending = [
+      ...telemetryLogger.transports,
+      ...baseLogger.transports,
+    ].map((transport): unknown => transport.close?.());
+    telemetryLogger.close();
+    originalClose();
+    closing.pushes = Promise.allSettled(pending);
+    return closing.pushes;
+  };
 
   return Object.assign(baseLogger, {
     telemetry: telemetryLogger,
-    close: () => {
-      telemetryLogger.transports.forEach((transport) => transport.close?.());
-      baseLogger.transports.forEach((transport) => transport.close?.());
-      telemetryLogger.close();
-      return originalClose();
+    close: (): Logger => {
+      void closeAll();
+      return baseLogger;
     },
+    flushAndClose: (params: { timeoutMs: number }): Promise<void> =>
+      settleWithin({ work: closeAll(), timeoutMs: params.timeoutMs }),
   });
 }
 

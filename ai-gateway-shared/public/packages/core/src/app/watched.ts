@@ -22,12 +22,18 @@ export class Watched<T> {
     this.notifyListeners();
   }
 
-  addListener(listener: (value: T) => void): void {
-    this.listeners.push(listener);
+  // Returns a function that removes this listener; calling it again does nothing.
+  addListener(listener: (value: T) => void): () => void {
+    const entry = (value: T): void => listener(value);
+    this.listeners.push(entry);
+    return (): void => {
+      this.listeners = this.listeners.filter((other) => other !== entry);
+    };
   }
 
   private notifyListeners(): void {
-    for (const listener of this.listeners) {
+    // A copy, so a listener that removes itself does not make the loop skip the next one.
+    for (const listener of [...this.listeners]) {
       listener(this.value);
     }
   }

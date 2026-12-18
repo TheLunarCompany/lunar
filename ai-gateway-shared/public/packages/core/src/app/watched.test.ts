@@ -54,4 +54,31 @@ describe("Watched", () => {
     expect(watched.get()).toEqual({ id: 2, name: "Charlie" });
     expect(notificationCount).toBe(1);
   });
+
+  it("stops calling a listener once it is removed", () => {
+    const watched = new Watched(1);
+    const seen: number[] = [];
+
+    const remove = watched.addListener((value) => seen.push(value));
+    watched.set(2);
+    remove();
+    watched.set(3);
+
+    expect(seen).toEqual([2]);
+  });
+
+  it("still calls the other listeners when one removes itself while being notified", () => {
+    const watched = new Watched(1);
+    const seen: string[] = [];
+
+    const removeFirst = watched.addListener(() => {
+      seen.push("first");
+      removeFirst();
+    });
+    watched.addListener(() => seen.push("second"));
+    watched.set(2);
+    watched.set(3);
+
+    expect(seen).toEqual(["first", "second", "second"]);
+  });
 });

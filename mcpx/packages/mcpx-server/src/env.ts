@@ -131,6 +131,12 @@ const envSchema = z
     ENFORCE_HUB_CONNECTION: z.stringbool().default(false),
     USAGE_STATS_INTERVAL_MS: z.coerce.number().default(60000),
     TOOL_CALL_BATCH_INTERVAL_MS: z.coerce.number().default(10000),
+    MCPX_SHUTDOWN_GRACE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(20)
+      .max(55)
+      .default(30),
     CONNECTION_TIMEOUT_MS: z.coerce.number().default(180000),
     // Per-attempt connection timeout for the Hub socket.
     HUB_CONNECTION_TIMEOUT_MS: z.coerce.number().default(20000),
@@ -226,6 +232,7 @@ const NON_SECRET_KEYS = [
   "ENFORCE_HUB_CONNECTION",
   "USAGE_STATS_INTERVAL_MS",
   "TOOL_CALL_BATCH_INTERVAL_MS",
+  "MCPX_SHUTDOWN_GRACE_SECONDS",
   "CONNECTION_TIMEOUT_MS",
   "HUB_CONNECTION_TIMEOUT_MS",
   "HUB_RECONNECT_DELAY_MAX_MS",

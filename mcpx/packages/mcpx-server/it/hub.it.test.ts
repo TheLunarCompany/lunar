@@ -809,6 +809,24 @@ describe("HubService", () => {
     }, 15000);
   });
 
+  describe("Shutdown", () => {
+    it("a re-arm pending from a kick does not reconnect once shutdown began", async () => {
+      mockHubServer.setValidTokens([VALID_USER_ID]);
+      hubService = makeHub({ connectionTimeout: 5000 });
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      mockHubServer.disconnectClient(mockHubServer.getConnectedClients()[0]!);
+      await waitForStatus(hubService, "unauthenticated", 5000);
+      hubService.beginShutdown();
+
+      // Without shutdown, the same kick reconnects within the first backoff step.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      expect(hubService.status.status).toBe("unauthenticated");
+      expect(mockHubServer.getConnectedClients()).toHaveLength(0);
+    }, 15000);
+  });
+
   describe("Re-arm backoff", () => {
     // Kicks every client as soon as it connects, and returns how many distinct
     // connections the Hub saw (each re-arm builds a new socket with a new id).
@@ -998,6 +1016,30 @@ describe("HubService", () => {
       const envelope = await mockHubServer.waitForToolCallBatch(2000);
       expect(envelope).toBeDefined();
     }, 20000);
+
+    // A final flush with no Hub socket skips the send, so nothing is dropped.
+    it("keeps calls through a final flush made before any connection", async () => {
+      hubService = makeHubService();
+      hubService.recordToolCall({
+        serverName: "s",
+        toolName: "kept",
+        clientName: undefined,
+        consumerTag: "c",
+        durationMs: 10,
+        isError: false,
+        isCallFailure: false,
+      });
+      await hubService.flushFinal();
+
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      const envelope = await mockHubServer.waitForToolCallBatch(2000);
+      const { payload } = envelope as {
+        payload: { events: { toolName: string }[] };
+      };
+      expect(payload.events.map((e) => e.toolName)).toEqual(["kept"]);
+    });
 
     // Shutdown-flush is intentionally not tested here.
     //

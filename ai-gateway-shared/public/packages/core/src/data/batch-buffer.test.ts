@@ -4,7 +4,7 @@ import {
   createManualIntervalClock,
   ManualIntervalClock,
 } from "../time/clock.js";
-import { BatchBuffer } from "./batch-buffer.js";
+import { BatchBuffer, FlushSend } from "./batch-buffer.js";
 
 interface MakeBufferResult<T> {
   buf: BatchBuffer<T>;
@@ -14,7 +14,7 @@ interface MakeBufferResult<T> {
 function makeBuffer<T>(params: {
   flushIntervalMs?: number;
   maxBufferSize?: number;
-  onFlush: (items: T[]) => void | Promise<void>;
+  onFlush: FlushSend<T>;
 }): MakeBufferResult<T> {
   const clock = createManualIntervalClock();
   const buf = new BatchBuffer<T>({
@@ -34,7 +34,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf, clock: _clock } = makeBuffer<number>({
         maxBufferSize: 5,
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
         },
       });
@@ -52,7 +52,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf } = makeBuffer<number>({
         maxBufferSize: 3,
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
           latch.resolve();
         },
@@ -72,7 +72,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf } = makeBuffer<number>({
         maxBufferSize: 3,
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
           latch.resolve();
         },
@@ -95,7 +95,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf, clock } = makeBuffer<number>({
         maxBufferSize: 10000, // deliberately large to avoid interference from size-based flushing
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
           latch.resolve();
         },
@@ -116,7 +116,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf, clock } = makeBuffer<number>({
         maxBufferSize: 10000,
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
         },
       });
@@ -136,7 +136,7 @@ describe("BatchBuffer", () => {
       const flushed: number[][] = [];
       const { buf, clock } = makeBuffer<number>({
         maxBufferSize: 10000,
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
         },
       });
@@ -159,7 +159,7 @@ describe("BatchBuffer", () => {
     it("does not call onFlush when buffer is empty at shutdown", async () => {
       const flushed: number[][] = [];
       const { buf } = makeBuffer<number>({
-        onFlush: (items) => {
+        onFlush: async (items) => {
           flushed.push([...items]);
         },
       });
@@ -199,6 +199,54 @@ describe("BatchBuffer", () => {
 
       expect(flushCalls[0]).toEqual([1, 2]);
       expect(flushCalls[1]).toEqual([3]);
+    });
+  });
+
+  describe("concurrent flushes", () => {
+    it("a held size flush does not block the next one from starting", async () => {
+      const gate = createLatch();
+      const calls: number[][] = [];
+      const { buf } = makeBuffer<number>({
+        maxBufferSize: 1,
+        onFlush: async (items) => {
+          calls.push([...items]);
+          if (calls.length === 1) await gate.promise;
+        },
+      });
+
+      buf.add([1]);
+      buf.add([2]);
+      await Promise.resolve();
+
+      expect(calls).toEqual([[1], [2]]);
+      gate.resolve();
+      await buf.shutdown();
+    });
+
+    it("shutdown waits for a running flush as well as its own", async () => {
+      const gate = createLatch();
+      const calls: number[][] = [];
+      const { buf } = makeBuffer<number>({
+        maxBufferSize: 2,
+        onFlush: async (items) => {
+          if (items[0] === 1) await gate.promise;
+          calls.push([...items]);
+        },
+      });
+
+      buf.add([1, 2]);
+      buf.add([3]);
+      const state = { settled: false };
+      const done = buf.shutdown().then(() => {
+        state.settled = true;
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(state.settled).toBe(false);
+      expect(calls).toEqual([[3]]);
+      gate.resolve();
+      await done;
+
+      expect(calls).toEqual([[3], [1, 2]]);
     });
   });
 
@@ -243,6 +291,143 @@ describe("BatchBuffer", () => {
       buf.add([1]);
 
       await expect(buf.shutdown()).resolves.toBeUndefined();
+    });
+  });
+
+  describe("pendingCount", () => {
+    it("counts buffered items, including ones a send handed back", async () => {
+      const { buf } = makeBuffer<number>({ onFlush: async () => {} });
+      expect(buf.pendingCount).toBe(0);
+
+      buf.add([1, 2]);
+      expect(buf.pendingCount).toBe(2);
+
+      await buf.flushNow(async () => "requeue");
+      expect(buf.pendingCount).toBe(2);
+    });
+  });
+
+  describe("flushNow()", () => {
+    it("sends the items a send hands back with the next flush", async () => {
+      const calls: number[][] = [];
+      const state = { handBack: true };
+      const send: FlushSend<number> = async (items) => {
+        calls.push([...items]);
+        if (!state.handBack) return;
+        state.handBack = false;
+        return "requeue";
+      };
+      const { buf } = makeBuffer<number>({ onFlush: async () => {} });
+
+      buf.add([1, 2]);
+      await buf.flushNow(send);
+      buf.add([3]);
+      await buf.flushNow(send);
+
+      expect(calls).toEqual([
+        [1, 2],
+        [1, 2, 3],
+      ]);
+    });
+
+    it("sends with the given send, not onFlush", async () => {
+      const calls: [string, number[]][] = [];
+      const { buf } = makeBuffer<number>({
+        onFlush: async (items) => {
+          calls.push(["onFlush", [...items]]);
+        },
+      });
+
+      buf.add([1, 2]);
+      await buf.flushNow(async (items) => {
+        calls.push(["send", [...items]]);
+      });
+
+      expect(calls).toEqual([["send", [1, 2]]]);
+    });
+
+    it("leaves periodic, size and shutdown flushes on onFlush", async () => {
+      const calls: number[][] = [];
+      const { buf, clock } = makeBuffer<number>({
+        maxBufferSize: 2,
+        onFlush: async (items) => {
+          calls.push([...items]);
+        },
+      });
+
+      buf.start();
+      buf.add([1]);
+      clock.tick();
+      await Promise.resolve();
+      buf.add([2, 3]);
+      buf.add([4]);
+      await buf.shutdown();
+
+      expect(calls).toEqual([[1], [2, 3], [4]]);
+    });
+
+    it("loses nothing and sends nothing twice while a flush is running", async () => {
+      const gate = createLatch();
+      const calls: [string, string[]][] = [];
+      const { buf, clock } = makeBuffer<string>({
+        onFlush: async (items) => {
+          calls.push(["onFlush", [...items]]);
+          if (calls.length === 1) await gate.promise;
+        },
+      });
+
+      buf.start();
+      buf.add(["A"]);
+      clock.tick();
+      buf.add(["B"]);
+      const done = buf.flushNow(async (items) => {
+        calls.push(["send", [...items]]);
+      });
+      await Promise.resolve();
+      expect(calls).toHaveLength(1);
+      gate.resolve();
+      await done;
+      buf.stop();
+
+      expect(calls).toEqual([
+        ["onFlush", ["A"]],
+        ["send", ["B"]],
+      ]);
+    });
+
+    it("still sends after an earlier flush threw", async () => {
+      const calls: [string, number[]][] = [];
+      const { buf, clock } = makeBuffer<number>({
+        onFlush: async (items) => {
+          calls.push(["onFlush", [...items]]);
+          throw new Error("boom");
+        },
+      });
+
+      buf.start();
+      buf.add([1]);
+      clock.tick();
+      buf.add([2]);
+      await buf.flushNow(async (items) => {
+        calls.push(["send", [...items]]);
+      });
+      buf.stop();
+
+      expect(calls).toEqual([
+        ["onFlush", [1]],
+        ["send", [2]],
+      ]);
+    });
+
+    it("does not call the send on an empty buffer", async () => {
+      const calls: number[][] = [];
+      const { buf } = makeBuffer<number>({ onFlush: async () => {} });
+
+      await buf.flushNow(async (items) => {
+        calls.push(items);
+      });
+
+      expect(calls).toEqual([]);
     });
   });
 });

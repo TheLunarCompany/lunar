@@ -69,6 +69,12 @@ export class MockHubServer {
   private toolCallBatchResolvers: ((message: unknown) => void)[] = [];
   private auditLogBatches: unknown[] = [];
   private listAuditLogsFailure: string | null = null;
+  private batchAckMode: "ack" | "never" = "ack";
+  private ackRequestedBatches: string[] = [];
+  private handshakeRejection: { on: boolean; count: number } = {
+    on: false,
+    count: 0,
+  };
   private usageStatsMessages: unknown[] = [];
   private usageStatsResolvers: ((message: unknown) => void)[] = [];
   private catalogPayload: SetCatalogPayload | undefined;
@@ -283,6 +289,11 @@ export class MockHubServer {
     }
   }
 
+  // Closes the underlying transport, which the client sees as `transport close`.
+  dropClientTransport(socketId: string): void {
+    this.connectedSockets.get(socketId)?.conn.close();
+  }
+
   getSetupChangeMessages(): unknown[] {
     return this.setupChangeMessages;
   }
@@ -457,6 +468,11 @@ export class MockHubServer {
         hasSetupOwnerId: !!setupOwnerId,
       });
 
+      if (this.handshakeRejection.on) {
+        this.handshakeRejection.count += 1;
+        return next(new Error("Hub is not accepting connections"));
+      }
+
       if (!setupOwnerId) {
         this.logger.warn("No setupOwnerId provided", { socketId: socket.id });
         return next(
@@ -539,17 +555,27 @@ export class MockHubServer {
         this.logger.error("Socket error", { socketId: socket.id, error });
       });
 
-      socket.on(WEBAPP_BOUND_EVENTS.TOOL_CALL_BATCH, (envelope: unknown) => {
-        this.logger.info("Received tool-call-batch", { socketId: socket.id });
-        this.toolCallBatchMessages.push(envelope);
-        this.toolCallBatchResolvers.forEach((resolver) => resolver(envelope));
-        this.toolCallBatchResolvers = [];
-      });
+      socket.on(
+        WEBAPP_BOUND_EVENTS.TOOL_CALL_BATCH,
+        (envelope: unknown, ack?: (res: unknown) => void) => {
+          this.logger.info("Received tool-call-batch", { socketId: socket.id });
+          this.toolCallBatchMessages.push(envelope);
+          this.toolCallBatchResolvers.forEach((resolver) => resolver(envelope));
+          this.toolCallBatchResolvers = [];
+          if (ack) this.ackRequestedBatches.push("tool-call-batch");
+          if (this.batchAckMode === "ack") ack?.({ success: true });
+        },
+      );
 
-      socket.on(WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH, (envelope: unknown) => {
-        this.logger.info("Received audit-log-batch", { socketId: socket.id });
-        this.auditLogBatches.push(envelope);
-      });
+      socket.on(
+        WEBAPP_BOUND_EVENTS.AUDIT_LOG_BATCH,
+        (envelope: unknown, ack?: (res: unknown) => void) => {
+          this.logger.info("Received audit-log-batch", { socketId: socket.id });
+          this.auditLogBatches.push(envelope);
+          if (ack) this.ackRequestedBatches.push("audit-log-batch");
+          if (this.batchAckMode === "ack") ack?.({ success: true });
+        },
+      );
 
       // Answers from the batches received, newest first, like the hub's table.
       socket.on(
@@ -1022,6 +1048,25 @@ export class MockHubServer {
         },
       );
     });
+  }
+
+  // "never" leaves both batch events unacked, like a hub that stopped answering.
+  setBatchAckMode(mode: "ack" | "never"): void {
+    this.batchAckMode = mode;
+  }
+
+  // Turns away every handshake, like a hub that is draining.
+  rejectHandshakes(on: boolean): void {
+    this.handshakeRejection.on = on;
+  }
+
+  getRejectedHandshakeCount(): number {
+    return this.handshakeRejection.count;
+  }
+
+  // Batch events that arrived with an ack callback, in order.
+  getAckRequestedBatches(): string[] {
+    return this.ackRequestedBatches;
   }
 
   getAuditLogBatches(): unknown[] {

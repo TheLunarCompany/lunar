@@ -17,9 +17,12 @@ export interface BatchBufferConfig {
   failureReportIntervalMs?: number;
 }
 
+// Resolving "requeue" hands the items back; the next flush sends them first.
+export type FlushSend<T> = (items: T[]) => Promise<"requeue" | void>;
+
 export interface BatchBufferOptions<T> extends BatchBufferConfig {
   name: string;
-  onFlush: (items: T[]) => void | Promise<void>;
+  onFlush: FlushSend<T>;
   logger: Logger;
   clock?: IntervalClock;
   wallClock?: Clock;
@@ -34,6 +37,8 @@ interface FlushFailureState {
 
 export class BatchBuffer<T> {
   private buffer: T[] = [];
+  // Sends still running. Flushes run concurrently; flushNow and shutdown wait for them.
+  private readonly inFlight = new Set<Promise<void>>();
   private flushIntervalId: NodeJS.Timeout | null = null;
   private failureState: FlushFailureState | null = null;
   private readonly clock: IntervalClock;
@@ -50,7 +55,7 @@ export class BatchBuffer<T> {
   start(): void {
     this.stop();
     this.flushIntervalId = this.clock.setInterval(() => {
-      void this.flush();
+      void this.flush(this.options.onFlush);
     }, this.options.flushIntervalMs);
   }
 
@@ -61,33 +66,58 @@ export class BatchBuffer<T> {
     }
   }
 
+  // Sends what is buffered and waits for it and every send still running. Items a send
+  // hands back after this flush started stay buffered; check pendingCount if that matters.
   async shutdown(): Promise<void> {
     this.stop();
-    await this.flush();
+    void this.flush(this.options.onFlush);
+    await Promise.allSettled([...this.inFlight]);
+  }
+
+  get pendingCount(): number {
+    return this.buffer.length;
+  }
+
+  // Waits for the running sends, then sends what is left with `send` in place of onFlush,
+  // through the same hand-back and failure handling.
+  async flushNow(send: FlushSend<T>): Promise<void> {
+    await Promise.allSettled([...this.inFlight]);
+    await this.flush(send);
   }
 
   add(items: T[]): void {
     this.buffer.push(...items);
 
     if (this.buffer.length >= this.options.maxBufferSize) {
-      void this.flush();
+      void this.flush(this.options.onFlush);
     }
   }
 
   // Never rejects: flush failures are absorbed into the failure-reporting
   // state so callers can fire-and-forget. Failed batches are dropped.
-  private async flush(): Promise<void> {
-    if (this.buffer.length === 0) return;
+  private flush(send: FlushSend<T>): Promise<void> {
+    if (this.buffer.length === 0) return Promise.resolve();
 
     const toFlush = this.buffer;
     this.buffer = [];
+    const sending = this.deliver(toFlush, send);
+    this.inFlight.add(sending);
+    void sending.finally(() => this.inFlight.delete(sending));
+    return sending;
+  }
 
+  private async deliver(toFlush: T[], send: FlushSend<T>): Promise<void> {
     this.options.logger.debug(
       `Flushing ${this.options.name} buffer (${toFlush.length} items)`,
     );
 
     try {
-      await this.options.onFlush(toFlush);
+      const outcome = await send(toFlush);
+      // Handed back, not delivered: not a recovery from earlier failures.
+      if (outcome === "requeue") {
+        this.buffer = [...toFlush, ...this.buffer];
+        return;
+      }
       this.resolveFlushFailure();
     } catch (e) {
       this.trackFlushFailure(makeError(e), toFlush.length);

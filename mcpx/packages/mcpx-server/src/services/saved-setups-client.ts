@@ -10,13 +10,22 @@ import { Logger } from "winston";
 import { z } from "zod/v4";
 
 export interface HubSocketAdapter {
-  emitWithAck(event: string, envelope: unknown): Promise<unknown>;
+  emitWithAck(
+    event: string,
+    envelope: unknown,
+    options?: { timeoutMs?: number },
+  ): Promise<unknown>;
 }
 
 // For callers that also send fire-and-forget messages to the hub.
 export interface HubEmitSocketAdapter extends HubSocketAdapter {
   emit(event: string, envelope: unknown): void;
 }
+
+// Resolves with the authenticated adapter once the Hub is ready, or null when it won't be in time.
+export type WaitForHubSocket = (params: {
+  timeoutMs: number;
+}) => Promise<HubEmitSocketAdapter | null>;
 
 export class SavedSetupsClient {
   private logger: Logger;

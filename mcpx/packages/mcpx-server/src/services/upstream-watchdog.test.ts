@@ -12,6 +12,15 @@ async function waitFor(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Waits on the outcome rather than a fixed time, so a slow runner can't fail it.
+async function waitUntil(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 2_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error("condition not met within 2s");
+    await waitFor(5);
+  }
+}
+
 describe("UpstreamWatchdog", () => {
   it("calls onServerUnreachable when ping returns an error", async () => {
     const pingError = new Error("connection refused");
@@ -60,7 +69,7 @@ describe("UpstreamWatchdog", () => {
     );
 
     watchdog.watch("server-a");
-    await waitFor(INTERVAL_MS * 5);
+    await waitUntil(() => pingCallCount >= 3);
     watchdog.unwatch("server-a");
 
     expect(pingCallCount).toBeGreaterThanOrEqual(3);
@@ -107,7 +116,7 @@ describe("UpstreamWatchdog", () => {
     );
 
     watchdog.watch("server-a");
-    await waitFor(INTERVAL_MS * 6);
+    await waitUntil(() => pingCallCount >= 3);
     watchdog.unwatch("server-a");
 
     expect(pingCallCount).toBeGreaterThanOrEqual(3);
@@ -143,7 +152,9 @@ describe("UpstreamWatchdog", () => {
     );
 
     watchdog.watch("server-a");
-    await waitFor(INTERVAL_MS * 8);
+    await waitUntil(() => unreachableCalls.length > 0);
+    // Room for any further ping, which must not come once it reported unreachable.
+    await waitFor(INTERVAL_MS * 3);
 
     expect(pingCallCount).toBe(4);
     expect(unreachableCalls.map((e) => e.message)).toEqual(["3"]);

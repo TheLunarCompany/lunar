@@ -23,6 +23,7 @@ class RecordingAuditLogService extends AuditLogService {
       {
         initialize: async () => {},
         persist: async () => {},
+        persistFinal: async () => {},
         read: async () => [],
       },
       60_000,

@@ -17,6 +17,9 @@ export interface AuditLogReadOptions {
 export interface AuditLogPersistence {
   initialize(): Promise<void>;
   persist(events: AuditLog[]): Promise<void>;
+  // The last send before the process exits: waits for the store to confirm, where it can.
+  // "requeue" hands the events back so the caller keeps them for its next flush.
+  persistFinal(events: AuditLog[]): Promise<"requeue" | void>;
   read(options: AuditLogReadOptions): Promise<AuditLog[]>;
 }
 
@@ -30,6 +33,11 @@ export class FileAuditLogPersistence implements AuditLogPersistence {
 
   async initialize(): Promise<void> {
     await this.ensureDirectoryExists();
+  }
+
+  // A file write is already durable, so the last send is an ordinary write.
+  persistFinal(events: AuditLog[]): Promise<void> {
+    return this.persist(events);
   }
 
   async persist(events: AuditLog[]): Promise<void> {

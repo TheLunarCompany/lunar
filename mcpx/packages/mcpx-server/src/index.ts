@@ -17,6 +17,7 @@ import {
 } from "@aigw/core/logging";
 import { GracefulShutdown } from "@aigw/core/app";
 import { compileRanges } from "@aigw/core/ip-access";
+import { LOGGER_FLUSH_TIMEOUT_MS } from "./services/shutdown-budget.js";
 
 const { MCPX_PORT, LOG_LEVEL } = env;
 
@@ -102,7 +103,9 @@ async function main(): Promise<void> {
     telemetry,
     redactKeys: new Set(env.LOG_REDACT_KEYS),
   });
-  GracefulShutdown.registerCleanup("logger", () => logger.close());
+  GracefulShutdown.registerCleanup("logger", () =>
+    logger.flushAndClose({ timeoutMs: LOGGER_FLUSH_TIMEOUT_MS }),
+  );
 
   logger.info("Starting MCPX server...");
 

@@ -1,5 +1,5 @@
 import { Watched } from "@aigw/core/app";
-import { makeError } from "@aigw/core/data";
+import { FlushSend, makeError } from "@aigw/core/data";
 import { loggableError } from "@aigw/core/logging";
 import {
   Ack,
@@ -10,6 +10,7 @@ import {
   safeParseEnvelopedMessage,
   SetPersonalSkillsPayload,
   SetPublishedSkillsPayload,
+  ToolCallEventInput,
   WEBAPP_BOUND_EVENTS,
   WebappBoundEventName,
   WebappBoundPayloadOf,
@@ -35,10 +36,13 @@ import {
 } from "./upstream-handler.js";
 import { ReArmBackoff } from "./hub-backoff.js";
 import { ThrottledMessage, ThrottledSender } from "./throttled-sender.js";
-import { createToolCallBatcher, ToolCallBatcher } from "./tool-call-batcher.js";
+import {
+  createAckedToolCallSend,
+  createToolCallBatcher,
+  ToolCallBatcher,
+  ToolCallEmitTarget,
+} from "./tool-call-batcher.js";
 import { UsageStatsSender } from "./usage-stats-sender.js";
-
-const SHUTDOWN_SEND_GRACE_MS = 100;
 
 // Minimal interfaces for HubService dependencies
 export interface ConfigServiceForHub {
@@ -81,6 +85,8 @@ const authStatusEqualFn = (a: AuthStatus, b: AuthStatus): boolean => {
 };
 
 const ACK_TIMEOUT_MS = 10_000;
+// The Hub drops an event whose handler would run after the disconnect; plain emits need a moment.
+const LOGOUT_SEND_GRACE_MS = 100;
 // Reconnect backoff base + jitter (the cap is env-tunable via
 // HUB_RECONNECT_DELAY_MAX_MS). Jitter, not a big cap, spreads the fleet out.
 const HUB_RECONNECT_DELAY_MS = 1_000;
@@ -218,6 +224,8 @@ export class HubService {
   private reArmTimeoutId: NodeJS.Timeout | null = null;
   private readonly reArmBackoff = new ReArmBackoff();
   private isShuttingDown = false;
+  // Set once the process starts shutting down; a hub kick then stays a disconnect.
+  private shutdownBegun = false;
   // True only while disconnect() is mid-teardown; connect() no-ops during it.
   private disconnecting = false;
   private lastConnectProps: { setupOwnerId?: string; label?: string } | null =
@@ -230,6 +238,7 @@ export class HubService {
   private readonly setupChangeSender: ThrottledSender;
   private readonly usageStatsSender: UsageStatsSender;
   private readonly toolCallBatcher: ToolCallBatcher;
+  private readonly sendToolCallsAcked: FlushSend<ToolCallEventInput>;
   private readonly setupManager: SetupManagerI;
   private readonly catalogManager: CatalogManagerI;
   private readonly envVarManager: EnvVarManager;
@@ -301,7 +310,11 @@ export class HubService {
       logger: logger.child({ component: "ToolCallBatcher" }),
       intervalMs:
         options.toolCallBatchIntervalMs ?? env.TOOL_CALL_BATCH_INTERVAL_MS,
-      getSocket: () => this.socket,
+      getEmitTarget: () => this.toolCallEmitTarget(),
+    });
+    this.sendToolCallsAcked = createAckedToolCallSend({
+      logger: logger.child({ component: "ToolCallBatcher" }),
+      waitForAckSocket: (params) => this.waitForSocketAdapter(params),
     });
     this.savedSetups = new SavedSetupsClient(
       () => this.getSocketAdapter(),
@@ -316,9 +329,48 @@ export class HubService {
     const socket = this.socket;
     return {
       emit: (event, envelope) => socket.emit(event, envelope),
-      emitWithAck: (event, envelope) =>
-        socket.timeout(ACK_TIMEOUT_MS).emitWithAck(event, envelope), // TODO can this be better typed?
+      emitWithAck: (event, envelope, options) =>
+        socket
+          .timeout(options?.timeoutMs ?? ACK_TIMEOUT_MS)
+          .emitWithAck(event, envelope), // TODO can this be better typed?
     };
+  }
+
+  async waitForSocketAdapter(params: {
+    timeoutMs: number;
+  }): Promise<HubEmitSocketAdapter | null> {
+    const ready = this.getSocketAdapter();
+    if (ready) return ready;
+    if (this.socketWontComeBack()) return null;
+    return new Promise((resolve) => {
+      const wait = { settled: false, stopListening: (): void => {} };
+      const finish = (): void => {
+        if (wait.settled) return;
+        wait.settled = true;
+        clearTimeout(timer);
+        wait.stopListening();
+        resolve(this.getSocketAdapter());
+      };
+      const timer = setTimeout(finish, params.timeoutMs);
+      wait.stopListening = this._status.addListener((status) => {
+        if (status.status === "authenticated" || this.socketWontComeBack()) {
+          finish();
+        }
+      });
+    });
+  }
+
+  // Shutting down on a socket that won't reconnect: an emit there is discarded unsent.
+  private toolCallEmitTarget(): ToolCallEmitTarget {
+    if (this.shutdownBegun && this.socket && this.socketWontComeBack()) {
+      return "hold";
+    }
+    return this.socket;
+  }
+
+  // Neither reconnecting nor due to re-arm (e.g. kicked or refused while shutting down).
+  private socketWontComeBack(): boolean {
+    return !this.socket || (!this.socket.active && !this.reArmTimeoutId);
   }
 
   get status(): AuthStatus {
@@ -450,6 +502,15 @@ export class HubService {
     return this._status.get();
   }
 
+  async flushFinal(): Promise<void> {
+    // Never connected, or disconnected on purpose: there is no Hub to confirm the send.
+    if (this.socket === null) {
+      this.logger.debug("Skipping final tool-call flush: no Hub socket");
+      return;
+    }
+    await this.toolCallBatcher.flushNow(this.sendToolCallsAcked);
+  }
+
   async shutdown(): Promise<void> {
     await this.disconnect();
   }
@@ -465,14 +526,33 @@ export class HubService {
     this.reArmBackoff.reset();
     this.usageStatsSender.stop();
     try {
-      await this.toolCallBatcher.shutdown();
-      this.setupChangeSender.shutdown();
+      if (this.shutdownBegun) {
+        // Shutdown already sent its rows with acks; this last plain flush is best-effort.
+        const pending = this.toolCallBatcher.pendingCount;
+        // Only a Hub connection has queued emits to lose; without one (personal mode) stay quiet.
+        if (
+          pending > 0 &&
+          this.socket !== null &&
+          this.status.status !== "authenticated"
+        ) {
+          // The disconnect below discards emits socket.io queued while reconnecting.
+          this.logger.warn("Discarding tool-call rows: Hub not authenticated", {
+            eventCount: pending,
+          });
+        }
+        await this.toolCallBatcher.shutdown();
+        this.setupChangeSender.shutdown();
+      } else {
+        // Logout: confirm the last tool calls, and let the plain setup-change emit land.
+        this.toolCallBatcher.stop();
+        this.setupChangeSender.shutdown();
+        await this.toolCallBatcher.flushNow(this.sendToolCallsAcked);
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, LOGOUT_SEND_GRACE_MS),
+        );
+      }
       if (this.socket) {
         this.logger.info("Disconnecting from Hub");
-        // The hub drops events it handles after a disconnect, so give the last sends time to land.
-        await new Promise<void>((resolve) =>
-          setTimeout(resolve, SHUTDOWN_SEND_GRACE_MS),
-        );
         this.socket.disconnect();
         this.socket = null;
       }
@@ -602,6 +682,8 @@ export class HubService {
           `Disconnected from Hub: ${reason}`,
         ),
       });
+      // A kick while we are shutting down is the hub's drain; reconnecting would be futile.
+      if (this.shutdownBegun && reason === "io server disconnect") return;
       this.handleConnectionDrop({ afterConnect: true });
     });
 
@@ -991,6 +1073,12 @@ export class HubService {
     return this.bootPhaseHistory.some((e) => e.phase === "behavior-received");
   }
 
+  beginShutdown(): void {
+    this.shutdownBegun = true;
+    // A pending re-arm would never reconnect now; drop it so waits see the socket is gone.
+    this.clearReArmTimer();
+  }
+
   // socket.io retries while socket.active; we only step in once it gives up.
   // A drop after connect but before the handshake gets the long cap, so a Hub
   // that keeps rejecting us is not hammered; plain connect errors retry fast.
@@ -1012,7 +1100,12 @@ export class HubService {
   }
 
   private scheduleReArm(params: { capMs: number }): void {
-    if (this.isShuttingDown || this.reArmTimeoutId || !this.lastConnectProps) {
+    if (
+      this.isShuttingDown ||
+      this.shutdownBegun ||
+      this.reArmTimeoutId ||
+      !this.lastConnectProps
+    ) {
       return;
     }
     const delay = this.reArmBackoff.next({ capMs: params.capMs });
@@ -1023,7 +1116,9 @@ export class HubService {
     });
     this.reArmTimeoutId = setTimeout(() => {
       this.reArmTimeoutId = null;
-      if (this.isShuttingDown || !this.lastConnectProps) return;
+      // A re-arm follows only a kick or a rejection; once shutting down, stay disconnected.
+      if (this.isShuttingDown || this.shutdownBegun || !this.lastConnectProps)
+        return;
       if (this.status.status === "authenticated") return;
       // Drop the dead socket so connect() builds a fresh one.
       this.socket?.close();

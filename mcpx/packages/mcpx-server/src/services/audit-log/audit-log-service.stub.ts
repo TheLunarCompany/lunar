@@ -8,6 +8,7 @@ import { noOpLogger } from "@aigw/core/logging";
 const _noOpPersistence: AuditLogPersistence = {
   initialize: async () => {},
   persist: async () => {},
+  persistFinal: async () => {},
   read: async () => [],
 };
 

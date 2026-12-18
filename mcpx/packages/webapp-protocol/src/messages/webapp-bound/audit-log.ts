@@ -21,6 +21,9 @@ export const listAuditLogsAckSchema = webappBoundAckSchema(
   auditLogsResponseSchema.shape,
 );
 
+export const auditLogBatchAckSchema = webappBoundAckSchema({});
+
 export type AuditLogBatchPayload = z.infer<typeof auditLogBatchPayloadSchema>;
+export type AuditLogBatchAck = z.infer<typeof auditLogBatchAckSchema>;
 export type ListAuditLogsPayload = z.infer<typeof listAuditLogsPayloadSchema>;
 export type ListAuditLogsAck = z.input<typeof listAuditLogsAckSchema>;
