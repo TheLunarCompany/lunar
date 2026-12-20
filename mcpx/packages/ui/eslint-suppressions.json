@@ -340,11 +340,6 @@
       "count": 1
     }
   },
-  "src/config/runtime-config.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/contexts/AuthContext.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -388,11 +383,6 @@
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/main.tsx": {
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   },

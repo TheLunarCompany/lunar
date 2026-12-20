@@ -1,3 +1,9 @@
+import { z } from "zod";
+import {
+  addressFieldsSchema,
+  resolveServiceAddresses,
+} from "./service-addresses";
+
 export interface RuntimeConfig {
   VITE_MCPX_SERVER_URL: string;
   VITE_MCPX_SERVER_PORT: string;
@@ -19,19 +25,25 @@ export interface RuntimeConfig {
   VITE_ENABLE_PENDO: string;
 }
 
+// "ok" carries the config the app runs with. The app must not start with the
+// other kinds:
+// - "unknown-page-host": multi-tenant, and the page's address names no tenant.
+// - "invalid-config": config.json does not say where the services are, for
+//   example broken host templates.
+export type RuntimeConfigLoad =
+  | { kind: "ok"; config: RuntimeConfig }
+  | { kind: "unknown-page-host"; host: string }
+  | { kind: "invalid-config"; reason: string };
+
 let cachedConfig: RuntimeConfig | null = null;
-let configLoadPromise: Promise<RuntimeConfig> | null = null;
+let configLoadPromise: Promise<RuntimeConfigLoad> | null = null;
 
-export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
-  if (cachedConfig) {
-    return cachedConfig;
-  }
-
+export async function loadRuntimeConfig(): Promise<RuntimeConfigLoad> {
   if (configLoadPromise) {
     return configLoadPromise;
   }
 
-  configLoadPromise = (async (): Promise<RuntimeConfig> => {
+  const promise = (async (): Promise<RuntimeConfigLoad> => {
     try {
       const res = await fetch("/config.json");
       if (!res.ok) {
@@ -40,7 +52,24 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
         );
       }
 
-      const config = await res.json();
+      const file = await res.json();
+      // Refusals are returned, not thrown: the catch below falls back to
+      // local dev defaults, which a refused config must never get.
+      const fields = addressFieldsSchema.safeParse(file);
+      if (!fields.success) {
+        const refused: RuntimeConfigLoad = {
+          kind: "invalid-config",
+          reason: z.prettifyError(fields.error),
+        };
+        logRefusedConfig(refused);
+        return refused;
+      }
+      const resolved = resolveServiceAddresses(fields.data, window.location);
+      if (resolved.kind !== "ok") {
+        logRefusedConfig(resolved);
+        return resolved;
+      }
+      const config = { ...file, ...resolved.addresses };
       // Validate required fields - check for empty string as well
       if (
         !config.VITE_MCPX_SERVER_URL ||
@@ -51,13 +80,14 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
         );
       }
 
-      cachedConfig = {
+      const loadedConfig: RuntimeConfig = {
         ...config,
         VITE_AUTH_BFF_URL: config.VITE_AUTH_BFF_URL || "",
         VITE_IS_BOOMI: config.VITE_IS_BOOMI || "false",
         VITE_ENABLE_PENDO: config.VITE_ENABLE_PENDO || "false",
       };
-      return cachedConfig!;
+      cachedConfig = loadedConfig;
+      return { kind: "ok", config: loadedConfig };
     } catch (_error) {
       // Fallback to environment variables or defaults
       const fallbackConfig: RuntimeConfig = {
@@ -90,11 +120,26 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
       };
 
       cachedConfig = fallbackConfig;
-      return fallbackConfig;
+      return { kind: "ok", config: fallbackConfig };
     }
   })();
 
-  return configLoadPromise!;
+  configLoadPromise = promise;
+  return promise;
+}
+
+function logRefusedConfig(
+  refused: Exclude<RuntimeConfigLoad, { kind: "ok" }>,
+): void {
+  if (refused.kind === "unknown-page-host") {
+    console.error(
+      `MCPX UI opened at ${refused.host}, which names no tenant of this install`,
+    );
+    return;
+  }
+  console.error(
+    `config.json does not say where the services are: ${refused.reason}`,
+  );
 }
 
 // Synchronous version that returns cached config or fallback

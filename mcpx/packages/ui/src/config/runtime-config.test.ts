@@ -1,4 +1,13 @@
+import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The happy-dom test environment (vite.config.ts) adds window.happyDOM, which
+// lets a test change the page address. Declared here so only tests see it.
+declare global {
+  interface Window {
+    happyDOM: DetachedWindowAPI;
+  }
+}
 
 describe("runtime config feature helpers", () => {
   afterEach(() => {
@@ -107,6 +116,90 @@ describe("runtime config feature helpers", () => {
     await loadRuntimeConfig();
 
     expect(isUiSidebarRestructureEnabled()).toBe(true);
+  });
+
+  describe("on a multi-tenant install", () => {
+    const pageUrl = window.location.href;
+    const templates = {
+      admin: "mcpx-admin-{tenant}.lunar.dev",
+      app: "mcpx-webserver-{tenant}.lunar.dev",
+      auth: "mcpx-auth-{tenant}.lunar.dev",
+      ui: "mcpx-ui-{tenant}.lunar.dev",
+      router: "mcpx-{tenant}.lunar.dev",
+    };
+
+    afterEach(() => {
+      window.happyDOM.setURL(pageUrl);
+    });
+
+    function serveMultiTenantConfig(hostTemplates: unknown = templates): void {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            VITE_MCPX_SERVER_URL: "",
+            VITE_AUTH_BFF_URL: "",
+            VITE_ADMIN_WEBSERVER_URL: "",
+            MULTI_TENANCY: "true",
+            MULTI_TENANCY_HOST_TEMPLATES: hostTemplates,
+          }),
+        ),
+      );
+    }
+
+    it("calls the services of the tenant named by the page's address", async () => {
+      window.happyDOM.setURL("https://mcpx-ui-mt2.lunar.dev/dashboard");
+      serveMultiTenantConfig();
+      const { getAuthBffUrl, getRuntimeConfigSync, loadRuntimeConfig } =
+        await import("./runtime-config");
+      const { getAdminWebserverURL } = await import("./api-config");
+
+      const loaded = await loadRuntimeConfig();
+
+      expect(loaded.kind).toBe("ok");
+      expect(getRuntimeConfigSync().VITE_MCPX_SERVER_URL).toBe(
+        "https://mcpx-mt2.lunar.dev",
+      );
+      expect(getAuthBffUrl()).toBe("https://mcpx-auth-mt2.lunar.dev");
+      expect(getAdminWebserverURL()).toBe(
+        "https://mcpx-webserver-mt2.lunar.dev",
+      );
+    });
+
+    it("does not start the app at an address that names no tenant", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      window.happyDOM.setURL("https://localhost:5173/");
+      serveMultiTenantConfig();
+      const { getRuntimeConfig, loadRuntimeConfig } = await import(
+        "./runtime-config"
+      );
+
+      const loaded = await loadRuntimeConfig();
+
+      expect(loaded).toEqual({
+        kind: "unknown-page-host",
+        host: "localhost:5173",
+      });
+      expect(getRuntimeConfig()).toBeNull();
+    });
+
+    it("does not fall back to the build-time addresses when the templates are broken", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      window.happyDOM.setURL("https://mcpx-ui-mt2.lunar.dev/");
+      serveMultiTenantConfig({ ...templates, router: "mcpx.lunar.dev" });
+      const { getRuntimeConfig, loadRuntimeConfig } = await import(
+        "./runtime-config"
+      );
+
+      const loaded = await loadRuntimeConfig();
+
+      expect(loaded.kind).toBe("invalid-config");
+      expect(getRuntimeConfig()).toBeNull();
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining("MULTI_TENANCY_HOST_TEMPLATES"),
+      );
+    });
   });
 
   it("disables the sidebar restructure by default", async () => {
