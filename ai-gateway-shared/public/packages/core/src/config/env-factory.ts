@@ -1,14 +1,17 @@
 import { z } from "zod/v4";
+import { assertEnvConstraints, EnvConstraint } from "./env-constraints.js";
 
 /**
  * Build a fully featured env helper set from a Zod schema.
  * @param schema         Zod object that validates your variables.
  * @param nonSecretKeys  Keys that may be logged or surfaced in plain text.
+ * @param constraints    Constraints across values, checked on every parse.
  */
 
 export function createEnv<S extends z.ZodType<object>>(
   schema: S,
-  nonSecretKeys: readonly (keyof z.infer<S>)[]
+  nonSecretKeys: readonly (keyof z.infer<S>)[],
+  constraints: readonly EnvConstraint<z.infer<S>>[] = []
 ): {
   env: z.infer<S>;
   getEnv: (vars?: NodeJS.ProcessEnv) => z.infer<S>;
@@ -18,17 +21,23 @@ export function createEnv<S extends z.ZodType<object>>(
   type Env = z.infer<S>;
   let cachedEnv: Env;
 
+  function parse(vars: NodeJS.ProcessEnv): Env {
+    const parsed = schema.parse(vars);
+    assertEnvConstraints(parsed, constraints);
+    return parsed;
+  }
+
   /** Parse once, then cache. */
   // eslint-disable-next-line no-restricted-properties -- this factory is what every env.ts is built on, so it is the one place that reads process.env
   function getEnv(vars: NodeJS.ProcessEnv = process.env): Env {
-    if (!cachedEnv) cachedEnv = schema.parse(vars);
+    if (!cachedEnv) cachedEnv = parse(vars);
     return cachedEnv;
   }
 
   /** Re‑parse, useful in tests. */
   // eslint-disable-next-line no-restricted-properties -- this factory is what every env.ts is built on, so it is the one place that reads process.env
   function resetEnv(vars: NodeJS.ProcessEnv = process.env): void {
-    cachedEnv = schema.parse(vars);
+    cachedEnv = parse(vars);
   }
 
   /** Redact every property except those in nonSecretKeys. */
