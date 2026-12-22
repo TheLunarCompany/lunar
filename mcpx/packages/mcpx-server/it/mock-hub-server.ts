@@ -71,6 +71,7 @@ export class MockHubServer {
   private listAuditLogsFailure: string | null = null;
   private batchAckMode: "ack" | "never" = "ack";
   private ackRequestedBatches: string[] = [];
+  private handshakeAuths: Record<string, unknown>[] = [];
   private handshakeRejection: { on: boolean; count: number } = {
     on: false,
     count: 0,
@@ -289,6 +290,11 @@ export class MockHubServer {
     }
   }
 
+  // The handshake auth of every accepted connection, oldest first.
+  getHandshakeAuths(): Record<string, unknown>[] {
+    return [...this.handshakeAuths];
+  }
+
   // Closes the underlying transport, which the client sees as `transport close`.
   dropClientTransport(socketId: string): void {
     this.connectedSockets.get(socketId)?.conn.close();
@@ -486,6 +492,7 @@ export class MockHubServer {
       }
 
       this.logger.info("Authentication successful", { socketId: socket.id });
+      this.handshakeAuths.push({ ...socket.handshake.auth });
       next();
     });
 

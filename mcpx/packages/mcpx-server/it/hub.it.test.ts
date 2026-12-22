@@ -827,6 +827,46 @@ describe("HubService", () => {
     }, 15000);
   });
 
+  describe("Draining flag on connect", () => {
+    it("a socket.io reconnect after shutdown began tells the Hub it is draining", async () => {
+      mockHubServer.setValidTokens([VALID_USER_ID]);
+      hubService = makeHub({ connectionTimeout: 5000 });
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      hubService.beginShutdown();
+      mockHubServer.dropClientTransport(
+        mockHubServer.getConnectedClients()[0]!,
+      );
+      await waitForStatus(hubService, "unauthenticated", 5000);
+      await waitForStatus(hubService, "authenticated", 10000);
+
+      const auths = mockHubServer.getHandshakeAuths();
+      expect(auths).toHaveLength(2);
+      expect(auths[0]).not.toHaveProperty("draining");
+      expect(auths[1]).toMatchObject({
+        setupOwnerId: VALID_USER_ID,
+        draining: true,
+      });
+    }, 20000);
+
+    it("a fresh connect after shutdown began tells the Hub it is draining", async () => {
+      mockHubServer.setValidTokens([VALID_USER_ID]);
+      hubService = makeHub({ connectionTimeout: 5000 });
+
+      hubService.beginShutdown();
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      expect(mockHubServer.getHandshakeAuths()).toEqual([
+        expect.objectContaining({
+          setupOwnerId: VALID_USER_ID,
+          draining: true,
+        }),
+      ]);
+    }, 15000);
+  });
+
   describe("Re-arm backoff", () => {
     // Kicks every client as soon as it connects, and returns how many distinct
     // connections the Hub saw (each re-arm builds a new socket with a new id).

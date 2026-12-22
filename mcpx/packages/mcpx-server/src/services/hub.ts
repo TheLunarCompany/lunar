@@ -490,11 +490,7 @@ export class HubService {
       reconnectionDelay: HUB_RECONNECT_DELAY_MS,
       reconnectionDelayMax: this.reconnectionDelayMax,
       randomizationFactor: HUB_RECONNECT_RANDOMIZATION_FACTOR,
-      auth: {
-        setupOwnerId,
-        label,
-        version: env.VERSION,
-      },
+      auth: this.handshakeAuth({ setupOwnerId, label }),
       timeout: this.connectionTimeout,
     });
 
@@ -1077,6 +1073,26 @@ export class HubService {
     this.shutdownBegun = true;
     // A pending re-arm would never reconnect now; drop it so waits see the socket is gone.
     this.clearReArmTimer();
+    // socket.io resends this auth on reconnect: the Hub must not let it take the owner back.
+    if (this.socket && this.lastConnectProps?.setupOwnerId) {
+      this.socket.auth = this.handshakeAuth({
+        setupOwnerId: this.lastConnectProps.setupOwnerId,
+        label: this.lastConnectProps.label,
+      });
+    }
+  }
+
+  // draining tells the Hub this pod is shutting down: it may send rows, never take its owner.
+  private handshakeAuth(params: {
+    setupOwnerId: string;
+    label?: string;
+  }): Record<string, unknown> {
+    return {
+      setupOwnerId: params.setupOwnerId,
+      label: params.label,
+      version: env.VERSION,
+      ...(this.shutdownBegun && { draining: true }),
+    };
   }
 
   // socket.io retries while socket.active; we only step in once it gives up.
