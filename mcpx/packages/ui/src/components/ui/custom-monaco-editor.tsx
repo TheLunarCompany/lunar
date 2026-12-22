@@ -138,11 +138,7 @@ export const CustomMonacoEditor: React.FC<CustomMonacoEditorProps> = ({
             editor.onDidChangeModelContent(updateDecorations);
           }
 
-          // `as any` required: monaco-editor's TypeScript definitions don't include
-          // `languages.json.jsonDefaults` despite the API existing at runtime.
-          // This is a known gap in @monaco-editor/react types.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (monaco.languages.json as any).jsonDefaults.setDiagnosticsOptions({
+          monaco.json.jsonDefaults.setDiagnosticsOptions({
             validate: true,
             schemas: schema
               ? [

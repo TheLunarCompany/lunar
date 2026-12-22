@@ -121,9 +121,8 @@ export default defineConfig(({ command, mode }) => {
     optimizeDeps: {
       include: [
         "@mcpx/shared-model",
-        "monaco-yaml/yaml.worker.js",
-        "monaco-editor/esm/vs/editor/editor.worker.js",
-        "monaco-editor/esm/vs/language/json/json.worker.js",
+        "monaco-editor/editor/editor.worker.js",
+        "monaco-editor/language/json/json.worker.js",
       ],
       esbuildOptions: {
         // Match build.target (see above) for the dev-server dep pre-bundle.
