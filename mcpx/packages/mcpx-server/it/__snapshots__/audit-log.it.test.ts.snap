@@ -1,0 +1,11 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`Audit Log Service over should persist events to file 1`] = `
+{
+  "argNames": [
+    "message",
+  ],
+  "targetServerName": "echo-service",
+  "toolName": "echo",
+}
+`;
