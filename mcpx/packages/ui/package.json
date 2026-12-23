@@ -115,7 +115,7 @@
     "eslint-plugin-react-refresh": "^0.4.18",
     "eslint-plugin-storybook": "^10.6.2",
     "globals": "^15.14.0",
-    "happy-dom": "^20.0.11",
+    "happy-dom": "^21.0.4",
     "msw": "^2.12.14",
     "msw-storybook-addon": "^2.0.6",
     "playwright": "^1.58.2",
