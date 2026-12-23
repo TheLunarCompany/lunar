@@ -2,7 +2,7 @@ import React from "react";
 import { getMcpxServerURL } from "@/config/api-config";
 
 export const ChatGPTInstructions: React.FC = () => {
-  const mcpxUrl = getMcpxServerURL("http");
+  const mcpxUrl = getMcpxServerURL();
   if (mcpxUrl.includes("localhost")) {
     return (
       <div className="text-sm text-mcpx-text">

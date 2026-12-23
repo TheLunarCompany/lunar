@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactFlowProvider } from "@xyflow/react";
 import { AuthContext } from "@/contexts/auth-internal";
 import type { AuthContextValue } from "@/contexts/auth-types";
-import { socketStore } from "@/store/socket";
+import { mcpxStore } from "@/store/mcpx";
 import { Toaster } from "@/components/ui/toaster";
 import { createMockAppConfig, createMockSystemState } from "./mocks/data";
 
@@ -59,9 +59,9 @@ export function withAuth(overrides: Partial<AuthContextValue> = {}): Decorator {
   return AuthDecorator;
 }
 
-// ── Socket store decorator (sets zustand state directly) ─────────────────────
+// ── MCPX store decorator (sets zustand state directly) ─────────────────────
 
-function SocketStoreInitializer({
+function McpxStoreInitializer({
   children,
   overrides,
 }: {
@@ -74,7 +74,7 @@ function SocketStoreInitializer({
   };
 }) {
   useEffect(() => {
-    socketStore.setState({
+    mcpxStore.setState({
       activeCallCount: overrides.activeCallCount ?? 0,
       isConnected: overrides.isConnected ?? true,
       isPending: overrides.isPending ?? false,
@@ -86,7 +86,7 @@ function SocketStoreInitializer({
   return <>{children}</>;
 }
 
-export function withSocketStore(
+export function withMcpxStore(
   overrides: {
     activeCallCount?: number;
     isConnected?: boolean;
@@ -94,12 +94,12 @@ export function withSocketStore(
     connectError?: boolean;
   } = {},
 ): Decorator {
-  const SocketDecorator: Decorator = (Story) => (
-    <SocketStoreInitializer overrides={overrides}>
+  const McpxStoreDecorator: Decorator = (Story) => (
+    <McpxStoreInitializer overrides={overrides}>
       <Story />
-    </SocketStoreInitializer>
+    </McpxStoreInitializer>
   );
-  return SocketDecorator;
+  return McpxStoreDecorator;
 }
 
 // ── ReactFlow decorator ─────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ export const withToaster: Decorator = (Story) => (
 
 function AppShellWrapper({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    socketStore.setState({
+    mcpxStore.setState({
       activeCallCount: 0,
       isConnected: true,
       isPending: false,

@@ -28,7 +28,7 @@ vi.mock("@/hooks/useAgentSkillAssignments", () => ({
 }));
 
 vi.mock("@/store", () => ({
-  socketStore: {
+  mcpxStore: {
     getState: () => ({
       systemState: {
         connectedClients: [
@@ -77,7 +77,7 @@ vi.mock("@/store", () => ({
       profiles: [],
       setProfiles: vi.fn(),
     }),
-  useSocketStore: (
+  useMcpxStore: (
     selector: (state: { systemState: unknown; appConfig: unknown }) => unknown,
   ) =>
     selector({

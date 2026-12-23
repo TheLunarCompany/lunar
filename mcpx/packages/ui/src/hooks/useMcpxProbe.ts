@@ -35,7 +35,7 @@ export type McpxProbeState =
 export function useMcpxProbe({ enabled = true }: { enabled?: boolean } = {}) {
   const recoveryInFlightRef = useRef(false);
   const lastRecoveryAttemptAtRef = useRef<number | null>(null);
-  const url = `${getMcpxServerURL("http")}/auth/mcpx`;
+  const url = `${getMcpxServerURL()}/auth/mcpx`;
   const queryKey = ["mcpx-probe", url] as const;
   const runtimeConfig = getRuntimeConfigSync();
   const enterpriseEnabled =

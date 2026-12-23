@@ -25,10 +25,6 @@ export class ControlPlaneConfigService {
 
   // ==================== CONFIG SERVICE DELEGATION ====================
 
-  subscribe(callback: (snapshot: ConfigSnapshot) => void): () => void {
-    return this.configService.subscribe(callback);
-  }
-
   getVersion(): number {
     return this.configService.getVersion();
   }

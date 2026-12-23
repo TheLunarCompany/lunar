@@ -4,7 +4,7 @@ import { TargetServerTool } from "@mcpx/shared-model/api";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
-import { SocketStore, socketStore } from "./socket";
+import { McpxStore, mcpxStore } from "./mcpx";
 import { createDevtoolsOptions } from "./devtools";
 
 export interface ServerTool {
@@ -31,7 +31,7 @@ export interface ToolsState {
 export interface ToolsActions {
   createCustomTool: (tool: CustomTool) => Promise<AppConfig>;
   deleteCustomTool: (tool: CustomTool) => Promise<AppConfig>;
-  init: (socketStoreState: SocketStore) => void;
+  init: (mcpxStoreState: McpxStore) => void;
   setTools: (
     update:
       | ToolsState["tools"]
@@ -49,7 +49,7 @@ async function waitForAppConfig(
   delay = 50,
 ): Promise<AppConfig | null> {
   for (let i = 0; i < maxAttempts; i++) {
-    const { appConfig } = socketStore.getState();
+    const { appConfig } = mcpxStore.getState();
     if (appConfig) {
       return appConfig;
     }
@@ -58,7 +58,7 @@ async function waitForAppConfig(
   }
 
   // Final attempt
-  const finalAppConfig = socketStore.getState().appConfig;
+  const finalAppConfig = mcpxStore.getState().appConfig;
   if (!finalAppConfig) {
     console.error("[Tools] appConfig still not available after max attempts");
   }
@@ -219,12 +219,12 @@ const toolsStore = create<ToolsStore>()(
         const { customTools } = get();
         return deleteCustomToolImpl(tool, appConfig, customTools);
       },
-      init: (socketStoreState: SocketStore) => {
-        if (!socketStoreState.systemState || !socketStoreState.appConfig) {
+      init: (mcpxStoreState: McpxStore) => {
+        if (!mcpxStoreState.systemState || !mcpxStoreState.appConfig) {
           return;
         }
 
-        const { systemState, appConfig } = socketStoreState;
+        const { systemState, appConfig } = mcpxStoreState;
 
         const customTools: CustomTool[] = [];
 
@@ -312,7 +312,7 @@ const toolsStore = create<ToolsStore>()(
         }));
       },
       updateCustomTool: (tool) => {
-        const { appConfig } = socketStore.getState();
+        const { appConfig } = mcpxStore.getState();
 
         if (!appConfig) {
           throw new Error("App config is not available.");
@@ -381,9 +381,9 @@ const toolsStore = create<ToolsStore>()(
   ),
 );
 
-// Subscribe to socket store updates to keep tools state
+// Subscribe to MCPX store updates to keep tools state
 // in sync with the app configuration and system state.
-socketStore.subscribe((state) => {
+mcpxStore.subscribe((state) => {
   // Only update if there are no pending operations (to prevent overwriting optimistic updates)
   toolsStore.getState().init(state);
 });
@@ -394,5 +394,5 @@ export const useToolsStore = <T>(selector: (state: ToolsStore) => T) =>
 export { toolsStore };
 
 export const initToolsStore = () => {
-  toolsStore.getState().init(socketStore.getState());
+  toolsStore.getState().init(mcpxStore.getState());
 };

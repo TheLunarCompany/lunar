@@ -18,7 +18,7 @@ import {
   useSetTargetServerActive,
 } from "@/data/mcp-server";
 import { useInitiateServerAuth } from "@/data/server-auth";
-import { useDashboardStore, useModalsStore, useSocketStore } from "@/store";
+import { useDashboardStore, useModalsStore, useMcpxStore } from "@/store";
 import { usePermissions } from "@/data/permissions";
 import PencilIcon from "@/icons/pencil_simple_icon.svg?react";
 import TrashIcon from "@/icons/trash_icons.svg?react";
@@ -145,7 +145,7 @@ export const ServerDetailsModal = ({
   const { mutateAsync: setTargetServerActiveAsync } =
     useSetTargetServerActive();
 
-  const systemState = useSocketStore((s) => s.systemState);
+  const systemState = useMcpxStore((s) => s.systemState);
   const detailsServer = useMemo(
     () => findMcpServerByName(systemState, serverName),
     [serverName, systemState],
@@ -177,8 +177,8 @@ export const ServerDetailsModal = ({
     }
   }, [detailsServer, catalogMatchingServer]);
 
-  // Get appConfig reactively for activation state (will update when socket loads it)
-  const appConfig = useSocketStore((s) => s.appConfig);
+  // Get appConfig reactively for activation state (will update when a poll loads it)
+  const appConfig = useMcpxStore((s) => s.appConfig);
 
   // These hooks must be called unconditionally (before any early returns)
   const domainIconUrl = useDomainIcon(detailsServer?.name ?? "");

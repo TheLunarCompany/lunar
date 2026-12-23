@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import NoServers from "./NoServers";
-import { withSocketStore, withQueryClient } from "@/stories/decorators";
+import { withMcpxStore, withQueryClient } from "@/stories/decorators";
 import { MemoryRouter } from "react-router-dom";
 
 const meta = {
   title: "Dashboard/Diagram/NoServers",
   component: NoServers,
   decorators: [
-    withSocketStore(),
+    withMcpxStore(),
     withQueryClient,
     (Story) => (
       <MemoryRouter>

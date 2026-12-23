@@ -7,7 +7,7 @@ import {
 } from "@mcpx/shared-model";
 import { loggableError, TelemetryLogger } from "@aigw/core/logging";
 import { stringify } from "yaml";
-import { ConfigService, ConfigSnapshot } from "../config.js";
+import { ConfigService } from "../config.js";
 import {
   AlreadyExistsError,
   FailedToConnectToTargetServer,
@@ -64,26 +64,6 @@ export class ControlPlaneService {
     this.behaviorService = behaviorService;
     this.config = new ControlPlaneConfigService(configService, logger);
     this.logger = logger.child({ component: "ControlPlaneService" });
-  }
-
-  subscribeToAppConfigUpdates(
-    callback: (state: ConfigSnapshot) => void,
-  ): () => void {
-    this.logger.debug("Subscribing to app config updates");
-    return this.config.subscribe(callback);
-  }
-
-  subscribeToSystemStateUpdates(
-    callback: (state: SystemState) => void,
-  ): () => void {
-    this.logger.debug("Subscribing to system state updates");
-    return this.systemState.subscribe(callback);
-  }
-
-  subscribeToActiveCallCountUpdates(
-    callback: (activeCallCount: number) => void,
-  ): () => void {
-    return this.systemState.subscribeToActiveCallCountUpdates(callback);
   }
 
   getSystemState(): SystemState {

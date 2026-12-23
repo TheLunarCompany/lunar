@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { Identity } from "@mcpx/shared-model";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { IDENTITY_QUERY_KEY } from "@/data/identity";
 import type { McpxProbeState } from "@/hooks/useMcpxProbe";
 import { AuthenticatedLayoutRoute } from "./app-route-components";
 
@@ -18,7 +21,7 @@ vi.mock("@/hooks/useMcpxProbe", () => ({
   useMcpxProbe: () => mocks.probe,
 }));
 vi.mock("@/store", () => ({
-  useSocketStore: (selector: (state: unknown) => unknown) =>
+  useMcpxStore: (selector: (state: unknown) => unknown) =>
     selector({ connectError: mocks.connectError }),
 }));
 vi.mock("@/contexts/useAuth", () => ({ useAuth: () => mocks.auth }));
@@ -51,8 +54,17 @@ vi.mock("@/components/UnauthorizedScreen", () => ({
   default: ({ message }: { message: string }) => <div>Denied: {message}</div>,
 }));
 
+let queryClient: QueryClient;
+
+function serveIdentity(identity: Identity): void {
+  queryClient.setQueryData(IDENTITY_QUERY_KEY, { identity });
+}
+
 describe("AuthenticatedLayoutRoute", () => {
   beforeEach(() => {
+    sessionStorage.clear();
+    queryClient = new QueryClient();
+    serveIdentity({ mode: "personal" });
     Object.assign(mocks.auth, {
       loginRequired: true,
       isAuthenticated: true,
@@ -83,7 +95,7 @@ describe("AuthenticatedLayoutRoute", () => {
     expect(screen.queryByTestId("layout")).not.toBeInTheDocument();
   });
 
-  it("enables the socket only when the probe is ready", () => {
+  it("enables polling only when the probe is ready", () => {
     const rendered = renderRoute();
     expect(screen.getByTestId("connection-manager")).toHaveAttribute(
       "data-enabled",
@@ -106,17 +118,48 @@ describe("AuthenticatedLayoutRoute", () => {
 
     await waitFor(() => expect(mocks.probe.refresh).toHaveBeenCalledOnce());
   });
+
+  it("remembers the first MCPX while another screen replaces the layout", async () => {
+    serveIdentity({
+      mode: "enterprise",
+      entity: { entityType: "user", role: "admin" },
+    });
+    const rendered = renderRoute();
+    expect(screen.getByTestId("layout")).toBeInTheDocument();
+    expect(screen.queryByText(/no longer active/i)).toBeNull();
+
+    mocks.probe.state = { type: "unauthorized", message: "Access denied" };
+    rendered.rerender(routeTree());
+    expect(screen.queryByTestId("layout")).toBeNull();
+    await act(async () => {
+      serveIdentity({
+        mode: "enterprise",
+        entity: {
+          entityType: "space",
+          spaceName: "Payments",
+          editedBy: { adminDisplayName: "Alice" },
+        },
+      });
+    });
+    expect(screen.queryByText(/no longer active/i)).toBeNull();
+
+    mocks.probe.state = { type: "ready" };
+    rendered.rerender(routeTree());
+    expect(screen.getByText(/no longer active/i)).toBeInTheDocument();
+  });
 });
 
 function routeTree() {
   return (
-    <MemoryRouter>
-      <Routes>
-        <Route element={<AuthenticatedLayoutRoute />}>
-          <Route index element={<div>Dashboard</div>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <Routes>
+          <Route element={<AuthenticatedLayoutRoute />}>
+            <Route index element={<div>Dashboard</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 

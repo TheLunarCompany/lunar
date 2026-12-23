@@ -1,7 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useMemo } from "react";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { useDomainIcon } from "@/hooks/useDomainIcon";
 import { type AppConfig } from "@mcpx/shared-model";
 import { ServerStatusBadge } from "./ServerStatusBadge";
@@ -32,7 +32,7 @@ export const McpxServerCard = ({
   onToggleChange,
 }: McpxServerCardProps) => {
   const domainIconUrl = useDomainIcon(server.name);
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
 

@@ -18,7 +18,7 @@ import { useGetMCPServers } from "@/data/catalog-servers";
 import { toast } from "@/components/ui/use-toast";
 import SkillEditor from "./SkillEditor";
 
-const mockSocket = vi.hoisted(() => ({
+const mockMcpx = vi.hoisted(() => ({
   state: {
     appConfig: undefined,
     systemState: undefined as SystemState | undefined,
@@ -34,8 +34,8 @@ vi.mock("@/data/skills", () => ({
 vi.mock("@/components/ui/use-toast", () => ({ toast: vi.fn() }));
 vi.mock("@/data/catalog-servers", () => ({ useGetMCPServers: vi.fn() }));
 vi.mock("@/store", () => ({
-  useSocketStore: (selector: (state: typeof mockSocket.state) => unknown) =>
-    selector(mockSocket.state),
+  useMcpxStore: (selector: (state: typeof mockMcpx.state) => unknown) =>
+    selector(mockMcpx.state),
 }));
 vi.mock("@/hooks/useDomainIcon", () => ({
   useDomainIcon: () => undefined,
@@ -59,8 +59,8 @@ describe("SkillEditor", () => {
       isError: false,
     } as never);
     vi.mocked(useGetMCPServers).mockReturnValue({ data: [] } as never);
-    mockSocket.state.appConfig = undefined;
-    mockSocket.state.systemState = undefined;
+    mockMcpx.state.appConfig = undefined;
+    mockMcpx.state.systemState = undefined;
   });
 
   it("renders the create form without capability controls on /skills/new/blank", () => {
@@ -371,7 +371,7 @@ describe("SkillEditor", () => {
         },
       ],
     } as never);
-    mockSocket.state.systemState = {
+    mockMcpx.state.systemState = {
       targetServers: [
         {
           _type: "stdio",

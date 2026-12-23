@@ -29,7 +29,7 @@ import {
   isCatalogServerInstalled,
 } from "@/mapping/catalog-servers";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 const catalogGridStyle = {
   gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
@@ -111,7 +111,7 @@ function buildCatalogServerPayload({
 export default function McpServerAdd() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const targetServers = useSocketStore(
+  const targetServers = useMcpxStore(
     (state) => state.systemState?.targetServers ?? [],
   );
   const { data: catalogServersData, isLoading, error } = useGetMCPServers();

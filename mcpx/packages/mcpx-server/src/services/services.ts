@@ -28,7 +28,6 @@ import {
 import { HubAuditLogPersistence } from "./audit-log/hub-audit-log-persistence.js";
 import { diffConfigForAudit } from "./audit-log/audit-log-diff.js";
 import { HubService } from "./hub.js";
-import { UIConnections } from "./connections.js";
 import { SetupManager } from "./setup-manager.js";
 import { CatalogManager } from "./catalog-manager.js";
 import { IdentityService } from "./identity-service.js";
@@ -75,7 +74,6 @@ export class Services {
   private _hubService: HubService;
   private _config: ConfigService;
   private _auditLogService: AuditLogService;
-  private _connections: UIConnections;
   private _setupManager: SetupManager;
   private _catalogManager: CatalogManager;
   private _identityService: IdentityService;
@@ -311,8 +309,6 @@ export class Services {
       this._auditLogService,
       logger,
     );
-
-    this._connections = new UIConnections(logger);
 
     const llmService = createLLMService({
       isEnterprise: env.IS_ENTERPRISE,
@@ -602,8 +598,6 @@ export class Services {
         run: () => this._upstreamHandler.shutdown(),
       },
       { name: "sessions", run: () => this._sessions.shutdown() },
-      // Close all connections (including UI socket)
-      { name: "connections", run: () => this._connections.shutdown() },
       // Plain flush of rows recorded since the acked send, then disconnect from the hub.
       {
         name: "auditLogService",
@@ -677,11 +671,6 @@ export class Services {
   get hubService(): HubService {
     this.ensureInitialized();
     return this._hubService;
-  }
-
-  get connections(): UIConnections {
-    this.ensureInitialized();
-    return this._connections;
   }
 
   get setupManager(): SetupManager {

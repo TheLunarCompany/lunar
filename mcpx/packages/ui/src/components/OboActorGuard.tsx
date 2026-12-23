@@ -1,4 +1,4 @@
-import { FC, useEffect, useRef } from "react";
+import { FC, MutableRefObject, useEffect, useRef } from "react";
 import { Identity } from "@mcpx/shared-model";
 import { useIdentity } from "@/data/identity";
 
@@ -13,7 +13,7 @@ type OboGuardAction = "wait" | "none" | "reload" | "block";
 
 // A space MCPX is workable only while edited (editedBy set); an admin's own MCPX
 // only while not editing a space elsewhere (editingOnBehalfOf unset). Anything
-// else is stale: this tab's socket points at an MCPX it should no longer drive.
+// else is stale: this tab polls an MCPX it should no longer drive.
 // undefined means identity hasn't loaded yet, so staleness is still unknown.
 function isStaleOboTab(identity: Identity | undefined): boolean | undefined {
   if (!identity) {
@@ -26,6 +26,20 @@ function isStaleOboTab(identity: Identity | undefined): boolean | undefined {
     return !identity.entity.editedBy;
   }
   return !!identity.entity.editingOnBehalfOf;
+}
+
+// Names the MCPX behind an identity, or undefined when that is not known yet.
+function getMcpxKey(identity: Identity | undefined): string | undefined {
+  if (!identity || identity.mode === "personal") {
+    return undefined;
+  }
+  const { entity } = identity;
+  if (entity.entityType === "space") {
+    return JSON.stringify(["space", entity.spaceKind, entity.spaceName]);
+  }
+  // An enterprise pod serves a "member" placeholder until the Hub sends the
+  // real identity. Only admins can edit a space, so members never move.
+  return entity.role === "member" ? undefined : "user";
 }
 
 // First time a tab goes stale, reload it (routing sends it to the right MCPX).
@@ -46,24 +60,36 @@ function decideOboGuardAction(params: {
 }
 
 interface OboActorGuardProps {
+  // The first MCPX this page saw. The caller holds it, so it outlives the guard.
+  firstMcpxRef: MutableRefObject<string | null>;
   reload?: () => void;
 }
 
-// Hard-stops a tab whose OBO state makes it stale (a space whose edit ended, or
-// an admin's own MCPX once they started editing a space elsewhere): reloads once
-// to route it to the right MCPX, then blocks with a manual reload if that fails.
+// Hard-stops a tab whose OBO state makes it stale (a space whose edit ended, an
+// admin's own MCPX once they started editing a space elsewhere, or a tab now
+// reaching another MCPX): reloads once, then blocks with a manual reload.
 export const OboActorGuard: FC<OboActorGuardProps> = ({
+  firstMcpxRef,
   reload = () => window.location.reload(),
 }) => {
   const { data } = useIdentity();
+  const mcpxKey = getMcpxKey(data?.identity);
+  const hasMoved =
+    mcpxKey !== undefined &&
+    firstMcpxRef.current !== null &&
+    firstMcpxRef.current !== mcpxKey;
   const action = decideOboGuardAction({
-    isStale: isStaleOboTab(data?.identity),
+    isStale: hasMoved || isStaleOboTab(data?.identity),
     alreadyReloaded: sessionStorage.getItem(RELOAD_FLAG) === "1",
   });
 
+  useEffect(() => {
+    if (mcpxKey !== undefined) firstMcpxRef.current ??= mcpxKey;
+  }, [mcpxKey, firstMcpxRef]);
+
   // Keep the timer keyed only on `action`. The default `reload` is a fresh
   // closure each render, so depending on it would re-arm the timer on every
-  // unrelated re-render (e.g. socket-driven Layout updates) and could starve the
+  // unrelated re-render (e.g. poll-driven Layout updates) and could starve the
   // auto-reload. The ref always points at the latest reload.
   const reloadRef = useRef(reload);
   reloadRef.current = reload;

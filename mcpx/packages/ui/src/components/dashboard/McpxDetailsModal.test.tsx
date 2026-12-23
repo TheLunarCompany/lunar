@@ -13,7 +13,7 @@ vi.mock("@/contexts/feature-flags", () => ({
 }));
 
 vi.mock("@/store", () => ({
-  useSocketStore: (
+  useMcpxStore: (
     selector: (state: {
       systemState: { targetServers: [] };
       appConfig: null;

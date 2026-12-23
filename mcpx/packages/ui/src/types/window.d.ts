@@ -1,9 +1,8 @@
-import type { socketStore } from "../store/socket";
+import type { mcpxStore } from "../store/mcpx";
 
 declare global {
   interface Window {
-    __MCPX_TEST_MODE__?: boolean;
-    __MCPX_SOCKET_STORE__?: typeof socketStore;
+    __MCPX_STORE__?: typeof mcpxStore;
   }
 }
 

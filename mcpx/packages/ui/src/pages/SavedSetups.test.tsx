@@ -52,7 +52,7 @@ vi.mock("@/components/ui/use-toast", () => ({
   toast: vi.fn(),
 }));
 vi.mock("@/store", () => ({
-  useSocketStore: (
+  useMcpxStore: (
     selector: (state: {
       systemState: { targetServers: unknown[] };
       appConfig: {

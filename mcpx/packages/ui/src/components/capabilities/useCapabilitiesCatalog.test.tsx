@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { socketStore } from "@/store/socket";
+import { mcpxStore } from "@/store/mcpx";
 import {
   createCapabilityGroup,
   updateCapabilityGroup,
@@ -31,8 +31,8 @@ vi.mock("./capability-actions", () => ({
 const mockedCreateCapabilityGroup = vi.mocked(createCapabilityGroup);
 const mockedUpdateCapabilityGroup = vi.mocked(updateCapabilityGroup);
 
-function seedSocketData() {
-  socketStore.setState({
+function seedMcpxData() {
+  mcpxStore.setState({
     appConfig: {
       permissions: {
         default: { _type: "default-allow", block: [] },
@@ -207,13 +207,13 @@ function visibleItemNames(result: {
 function appendToolGroups(
   toolGroups: NonNullable<
     NonNullable<
-      ReturnType<typeof socketStore.getState>["appConfig"]
+      ReturnType<typeof mcpxStore.getState>["appConfig"]
     >["toolGroups"]
   >,
 ) {
-  const appConfig = socketStore.getState().appConfig;
+  const appConfig = mcpxStore.getState().appConfig;
 
-  socketStore.setState({
+  mcpxStore.setState({
     appConfig: {
       ...appConfig,
       toolGroups: [...(appConfig?.toolGroups ?? []), ...toolGroups],
@@ -224,11 +224,11 @@ function appendToolGroups(
 describe("useCapabilitiesCatalog", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    socketStore.setState({ appConfig: null, systemState: null });
+    mcpxStore.setState({ appConfig: null, systemState: null });
   });
 
   afterEach(() => {
-    socketStore.setState({ appConfig: null, systemState: null });
+    mcpxStore.setState({ appConfig: null, systemState: null });
   });
 
   it("returns empty providers and groups when current backend data is missing", () => {
@@ -239,8 +239,8 @@ describe("useCapabilitiesCatalog", () => {
     expect(result.current.visibleProviders).toEqual([]);
   });
 
-  it("reads current socket/app config data and exposes adapted providers and groups", () => {
-    seedSocketData();
+  it("reads current MCPX state/app config data and exposes adapted providers and groups", () => {
+    seedMcpxData();
 
     const { result } = renderHook(() => useCapabilitiesCatalog());
 
@@ -286,7 +286,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("filters visible items by search text and annotation options", () => {
-    seedSocketData();
+    seedMcpxData();
     const { result } = renderHook(() => useCapabilitiesCatalog());
 
     act(() => result.current.setSearchQuery("read"));
@@ -313,7 +313,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("toggles provider expansion and limits visible items to the selected group", () => {
-    seedSocketData();
+    seedMcpxData();
     const { result } = renderHook(() => useCapabilitiesCatalog());
 
     act(() => result.current.toggleProviderExpansion("filesystem"));
@@ -337,7 +337,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("rejects invalid create/update group names before action wrappers are called", async () => {
-    seedSocketData();
+    seedMcpxData();
     const { result } = renderHook(() => useCapabilitiesCatalog());
 
     act(() => result.current.toggleCapabilitySelection("filesystem:read_file"));
@@ -372,7 +372,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("shows a destructive toast when a backend action fails", async () => {
-    seedSocketData();
+    seedMcpxData();
     mockedCreateCapabilityGroup.mockRejectedValue(new Error("backend down"));
     const { result } = renderHook(() => useCapabilitiesCatalog());
 
@@ -394,7 +394,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("creates and edits groups from capability selection keys while preserving hidden saved entries", async () => {
-    seedSocketData();
+    seedMcpxData();
     mockedCreateCapabilityGroup.mockResolvedValue({
       name: "Operators",
       description: "Operator access",
@@ -454,7 +454,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("preserves an unchanged visible wildcard provider when updating a group", async () => {
-    seedSocketData();
+    seedMcpxData();
     appendToolGroups([
       {
         name: "All GitHub",
@@ -490,7 +490,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("preserves an unchanged unavailable wildcard provider when updating a group", async () => {
-    seedSocketData();
+    seedMcpxData();
     appendToolGroups([
       {
         name: "Unavailable Wildcard",
@@ -529,7 +529,7 @@ describe("useCapabilitiesCatalog", () => {
   });
 
   it("round trips selection keys for provider and tool names containing colons", async () => {
-    socketStore.setState({
+    mcpxStore.setState({
       appConfig: {
         permissions: {
           default: { _type: "default-allow", block: [] },

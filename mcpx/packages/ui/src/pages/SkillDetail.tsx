@@ -26,7 +26,7 @@ import { useGetMCPServers } from "@/data/catalog-servers";
 import { buildSkillAgentSelection } from "@/mapping/skill-agents";
 import { buildSkillCardCapabilitySummaryResolver } from "@/mapping/skills";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { CircleAlert, CircleCheck, Trash2, Users, Unplug } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -44,7 +44,7 @@ export default function SkillDetail() {
   const catalogServersQuery = useGetMCPServers();
   const deleteSkill = useDeleteSkill();
   const enabledSkillsQuery = useEnabledSkills();
-  const systemState = useSocketStore((state) => state.systemState);
+  const systemState = useMcpxStore((state) => state.systemState);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const skill = skillQuery.data;

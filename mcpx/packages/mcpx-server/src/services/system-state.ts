@@ -171,10 +171,6 @@ export type TargetServerNewWithoutUsage =
 export class SystemStateTracker {
   private clock: Clock;
   private state: InternalMcpxInstance;
-  private listeners = new Set<(snapshot: SystemState) => void>();
-  private activeCallCountListeners = new Set<
-    (activeCallCount: number) => void
-  >();
   private logger: Logger;
   // How long an offline client shows before pruning. Infinity = never.
   private disconnectedRetentionMs: number;
@@ -202,25 +198,9 @@ export class SystemStateTracker {
     this.logger = logger.child({ component: "SystemStateTracker" });
   }
 
-  // Returns a function to unsubscribe from updates
-  subscribe(cb: (snapshot: SystemState) => void): () => void {
-    this.listeners.add(cb);
-    cb(this.export());
-
-    return () => this.listeners.delete(cb);
-  }
-
-  subscribeToActiveCallCountUpdates(
-    callback: (activeCallCount: number) => void,
-  ): () => void {
-    this.activeCallCountListeners.add(callback);
-    return () => this.activeCallCountListeners.delete(callback);
-  }
-
   trackActiveCall<T>(operation: () => Promise<T>): Promise<T> {
     this.state.activeCallCount += 1;
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyActiveCallCountListeners();
 
     return Promise.resolve()
       .then(operation)
@@ -231,19 +211,7 @@ export class SystemStateTracker {
           this.state.activeCallCount -= 1;
         }
         this.state.lastUpdatedAt = this.clock.now();
-        this.notifyActiveCallCountListeners();
       });
-  }
-
-  private notifyActiveCallCountListeners(): void {
-    this.activeCallCountListeners.forEach((callback) =>
-      callback(this.state.activeCallCount),
-    );
-  }
-
-  private notifyListeners(): void {
-    const snapshot = this.export();
-    this.listeners.forEach((cb) => cb(snapshot));
   }
 
   export(): SystemState {
@@ -290,14 +258,12 @@ export class SystemStateTracker {
         break;
     }
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   recordTargetServerDisconnected(targetServer: { name: string }): void {
     this.state.targetServersByName.delete(targetServer.name); // TODO: Remove when old format is no longer used
     this.state.targetServersByName_new.delete(targetServer.name);
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   updateTargetServerDisplayNames(changes: DisplayNameChange[]): void {
@@ -334,7 +300,6 @@ export class SystemStateTracker {
 
     if (changed) {
       this.state.lastUpdatedAt = this.clock.now();
-      this.notifyListeners();
     }
   }
 
@@ -371,7 +336,6 @@ export class SystemStateTracker {
     current.toolsByName = newToolsByName;
     current.originalTools = originalTools;
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   updateTargetServerPrompts(props: {
@@ -406,7 +370,6 @@ export class SystemStateTracker {
     current.promptsByName = newPromptsByName;
     current.originalPrompts = originalPrompts;
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   recordPromptGet(call: {
@@ -427,8 +390,6 @@ export class SystemStateTracker {
         client.usage.increment({ now });
       }
     }
-
-    this.notifyListeners();
   }
 
   recordToolCall(call: {
@@ -450,8 +411,6 @@ export class SystemStateTracker {
         client.usage.increment({ now });
       }
     }
-
-    this.notifyListeners();
   }
 
   recordClientConnected(client: {
@@ -469,13 +428,11 @@ export class SystemStateTracker {
       usage: new InternalUsage(),
       connectionState: "connected",
     });
-    this.notifyListeners();
   }
 
   recordClientDisconnected(_client: { sessionId: string }): void {
     this.state.connectedClientsBySessionId.delete(_client.sessionId);
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   // Flip a client to offline but keep the card until retention prunes it, so a
@@ -488,7 +445,6 @@ export class SystemStateTracker {
     client.connectionState = "disconnected";
     client.disconnectedAt = disconnectedAt;
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   // Flip a live client between connected and unresponsive. No-op if unknown.
@@ -509,7 +465,6 @@ export class SystemStateTracker {
       client.disconnectedAt = undefined;
     }
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   // Surface a previously-connected agent as offline. Never clobbers a live entry.
@@ -533,36 +488,25 @@ export class SystemStateTracker {
       lastSeenAt: props.lastSeenAt,
     });
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
-  }
-
-  // Re-broadcast the snapshot when a change lives outside this tracker.
-  notifyChanged(): void {
-    this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   setConfigError(error: string): void {
     this.state.configError = error;
-    this.notifyListeners();
   }
 
   clearConfigError(): void {
     this.state.configError = undefined;
-    this.notifyListeners();
   }
 
   resetTargetServers(): void {
     this.state.targetServersByName.clear();
     this.state.targetServersByName_new.clear();
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   setMcpxVersion(version: string): void {
     this.state.mcpxVersion = version;
     this.state.lastUpdatedAt = this.clock.now();
-    this.notifyListeners();
   }
 
   private exportTargetServers(): SystemState["targetServers"] {
@@ -645,7 +589,7 @@ export class SystemStateTracker {
     return removed;
   }
 
-  // Removes and re-broadcasts expired offline agents at their deadline.
+  // Removes expired offline agents at their deadline.
   startRetentionSweep(intervalMs: number): void {
     if (
       this.retentionSweepStopper ||
@@ -657,7 +601,6 @@ export class SystemStateTracker {
     const timer = setInterval(() => {
       if (this.pruneExpiredDisconnected(this.clock.now().getTime())) {
         this.state.lastUpdatedAt = this.clock.now();
-        this.notifyListeners();
       }
     }, intervalMs);
     this.retentionSweepStopper = (): void => {

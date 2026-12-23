@@ -28,7 +28,7 @@ interface DashboardActions {
 interface DashboardState {
   currentTab: DashboardTab;
   isDiagramExpanded: boolean;
-  /** Server name removed optimistically so diagram updates before socket debounce. */
+  /** Server name removed optimistically so diagram updates before the next poll. */
   optimisticallyRemovedServerName: string | null;
   searchAgentsValue: string;
   searchServersValue: string;

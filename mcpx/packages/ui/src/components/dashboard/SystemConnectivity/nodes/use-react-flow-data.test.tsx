@@ -2,7 +2,7 @@ import { act } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useReactFlowData } from "./use-react-flow-data";
-import { socketStore } from "@/store";
+import { mcpxStore } from "@/store";
 import { SERVER_STATUS } from "@/types/mcp-server";
 import type { Agent, McpServer } from "@/types";
 import type { Edge, Node } from "@xyflow/react";
@@ -67,7 +67,7 @@ describe("useReactFlowData", () => {
   let root: Root;
 
   beforeEach(() => {
-    socketStore.setState({
+    mcpxStore.setState({
       appConfig: null,
       systemState: null,
     });

@@ -4,7 +4,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAddMcpServer } from "@/data/mcp-server";
 import { useGetMCPServers } from "@/data/catalog-servers";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { usePermissions } from "@/data/permissions";
 import {
   handleMultipleServers,
@@ -182,8 +182,8 @@ function MultiServerAddWarningDescription({
 
 export default function Catalog() {
   const navigate = useNavigate();
-  const systemState = useSocketStore((s) => s.systemState);
-  const { appConfig } = useSocketStore((s) => ({
+  const systemState = useMcpxStore((s) => s.systemState);
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
   const {

@@ -1,14 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  GetIdentityResponse,
-  Identity,
-  UiClientBoundMessage,
-} from "@mcpx/shared-model";
+import { useQuery } from "@tanstack/react-query";
+import { GetIdentityResponse, Identity } from "@mcpx/shared-model";
 import { apiClient } from "@/lib/api";
-import { useEffect } from "react";
-import { useSocketStore } from "@/store";
 
-const IDENTITY_QUERY_KEY = ["identity"];
+export const IDENTITY_QUERY_KEY = ["identity"];
 
 export function useIdentity() {
   return useQuery<GetIdentityResponse, Error>({
@@ -16,27 +10,6 @@ export function useIdentity() {
     queryFn: () => apiClient.getIdentity(),
     staleTime: 5 * 60 * 1000, // Consider identity stable for 5 minutes
   });
-}
-
-// mcpx-server pushes IdentityChanged when the hub updates identity (e.g. OBO
-// started/finished). Keep the cached identity in sync so the banner reacts live,
-// without waiting for the staleTime to expire.
-export function useIdentityLiveSync(): void {
-  const socket = useSocketStore((s) => s.socket);
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (!socket) {
-      return;
-    }
-    const handler = (payload: GetIdentityResponse): void => {
-      queryClient.setQueryData(IDENTITY_QUERY_KEY, payload);
-    };
-    socket.on(UiClientBoundMessage.IdentityChanged, handler);
-    return () => {
-      socket.off(UiClientBoundMessage.IdentityChanged, handler);
-    };
-  }, [socket, queryClient]);
 }
 
 export function isEnterpriseIdentity(identity: Identity): boolean {

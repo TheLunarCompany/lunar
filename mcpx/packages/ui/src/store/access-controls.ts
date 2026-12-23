@@ -4,7 +4,7 @@ import sortBy from "lodash/sortBy";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
-import { SocketStore, socketStore } from "./socket";
+import { McpxStore, mcpxStore } from "./mcpx";
 import { createDevtoolsOptions } from "./devtools";
 export const PermissionEnum = {
   Allow: "allow",
@@ -44,7 +44,7 @@ export interface AccessControlsState {
 }
 
 export interface AccessControlsActions {
-  init: (socketStoreState: SocketStore) => void;
+  init: (mcpxStoreState: McpxStore) => void;
   resetAppConfigUpdates: () => void;
   setAgentsList: (
     update: AgentRef[] | ((profiles: AgentRef[]) => AgentRef[]),
@@ -187,14 +187,14 @@ const accessControlsStore = create<AccessControlsStore>()(
   devtools(
     (set, get) => ({
       ...initialState,
-      init: (socketStoreState: SocketStore) => {
-        if (!socketStoreState.systemState || !socketStoreState.appConfig) {
+      init: (mcpxStoreState: McpxStore) => {
+        if (!mcpxStoreState.systemState || !mcpxStoreState.appConfig) {
           return;
         }
 
         // Get agent list from connected clients, using consumerTag if available, otherwise fall back to cluster name
         const agentsList = sortBy(
-          (socketStoreState.systemState?.connectedClientClusters ?? []).flatMap(
+          (mcpxStoreState.systemState?.connectedClientClusters ?? []).flatMap(
             (cluster): AgentRef[] => {
               switch (cluster.identityType) {
                 case "consumerTag":
@@ -214,12 +214,12 @@ const accessControlsStore = create<AccessControlsStore>()(
         );
 
         const mcpServers =
-          socketStoreState.systemState?.targetServers?.map((server) => ({
+          mcpxStoreState.systemState?.targetServers?.map((server) => ({
             name: server.name,
             tools: server.tools.map((tool) => tool.name),
           })) || [];
 
-        const toolGroups = socketStoreState.appConfig?.toolGroups.map(
+        const toolGroups = mcpxStoreState.appConfig?.toolGroups.map(
           (toolGroup, index) => ({
             id: `tool_group_${index}`,
             name: toolGroup.name,
@@ -243,7 +243,7 @@ const accessControlsStore = create<AccessControlsStore>()(
 
         let profilesCounter = 0;
         const defaultProfilePermission = getPermissionTypeFromPermissions(
-          socketStoreState.appConfig?.permissions.default,
+          mcpxStoreState.appConfig?.permissions.default,
         );
 
         const defaultProfile: AgentProfile = {
@@ -252,10 +252,10 @@ const accessControlsStore = create<AccessControlsStore>()(
           permission: defaultProfilePermission,
           agents: agentsList,
           toolGroups: sortBy(
-            socketStoreState.appConfig?.permissions.default._type ===
+            mcpxStoreState.appConfig?.permissions.default._type ===
               "default-allow"
-              ? socketStoreState.appConfig.permissions.default.block
-              : socketStoreState.appConfig.permissions.default.allow,
+              ? mcpxStoreState.appConfig.permissions.default.block
+              : mcpxStoreState.appConfig.permissions.default.allow,
             (group) => group.toLowerCase(),
           ).flatMap((group) => {
             const id = toolGroups.find((g) => g.name === group)?.id;
@@ -271,12 +271,12 @@ const accessControlsStore = create<AccessControlsStore>()(
         >();
         populateAgentsGroups(
           agentsGroups,
-          socketStoreState.appConfig.permissions.consumers,
+          mcpxStoreState.appConfig.permissions.consumers,
           "consumers",
         );
         populateAgentsGroups(
           agentsGroups,
-          socketStoreState.appConfig.permissions.clientNames,
+          mcpxStoreState.appConfig.permissions.clientNames,
           "clientNames",
         );
 
@@ -335,8 +335,8 @@ const accessControlsStore = create<AccessControlsStore>()(
         get().setAppConfigUpdates();
       },
       setAppConfigUpdates: () => {
-        const currentAppConfig = socketStore.getState().appConfig;
-        const currentSystemState = socketStore.getState().systemState;
+        const currentAppConfig = mcpxStore.getState().appConfig;
+        const currentSystemState = mcpxStore.getState().systemState;
         if (!currentAppConfig || !currentSystemState) {
           return;
         }
@@ -449,15 +449,30 @@ const accessControlsStore = create<AccessControlsStore>()(
   ),
 );
 
-// Subscribe to socket store updates to keep access controls state
+// Subscribe to MCPX store updates to keep access controls state
 // in sync with the app configuration and system state.
-socketStore.subscribe((state) => {
+mcpxStore.subscribe((state) => {
   if (accessControlsStore.getState().hasPendingChanges) {
     // If there are pending changes, do not update the access-controls
-    // store with the new socket state, as it may overwrite those changes.
+    // store with the new MCPX state, as it may overwrite those changes.
     return;
   }
   accessControlsStore.getState().init(state);
+});
+
+// The baseline moves with every local edit, so a config from between two writes
+// of one save is never replayed over the saved state.
+const pendingBaseline = { current: mcpxStore.getState().serializedAppConfig };
+accessControlsStore.subscribe((state, previous) => {
+  const mcpxState = mcpxStore.getState();
+  if (state.hasPendingChanges) {
+    pendingBaseline.current = mcpxState.serializedAppConfig;
+  } else if (
+    previous.hasPendingChanges &&
+    mcpxState.serializedAppConfig !== pendingBaseline.current
+  ) {
+    state.init(mcpxState);
+  }
 });
 
 export const useAccessControlsStore = <T>(
@@ -468,5 +483,5 @@ export { accessControlsStore };
 
 export const initAccessControlsStore = () => {
   accessControlsStore.getState().resetAppConfigUpdates();
-  accessControlsStore.getState().init(socketStore.getState());
+  accessControlsStore.getState().init(mcpxStore.getState());
 };

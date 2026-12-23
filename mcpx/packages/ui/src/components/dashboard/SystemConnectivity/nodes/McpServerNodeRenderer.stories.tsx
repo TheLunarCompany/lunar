@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import McpServerNodeRenderer from "./McpServerNodeRenderer";
 import { ReactFlow, ReactFlowProvider } from "@xyflow/react";
 import {
-  withSocketStore,
+  withMcpxStore,
   withToaster,
   withQueryClient,
 } from "@/stories/decorators";
@@ -24,7 +24,7 @@ function makeServerNode(id: string, server: McpServer) {
 const meta: Meta = {
   title: "Dashboard/Diagram/McpServerNodeRenderer",
   decorators: [
-    withSocketStore(),
+    withMcpxStore(),
     withToaster,
     withQueryClient,
     (Story) => (

@@ -13,7 +13,7 @@ import { useSkill, useUpdateSkillCapabilities } from "@/data/skills";
 import { toast } from "@/components/ui/use-toast";
 import SkillCapabilitiesEditor from "./SkillCapabilitiesEditor";
 
-const mockSocket = vi.hoisted(() => ({
+const mockMcpx = vi.hoisted(() => ({
   state: {
     appConfig: undefined as AppConfig | undefined,
     systemState: undefined as SystemState | undefined,
@@ -32,8 +32,8 @@ vi.mock("@/hooks/useDomainIcon", () => ({
   useDomainIcon: () => undefined,
 }));
 vi.mock("@/store", () => ({
-  useSocketStore: (selector: (state: typeof mockSocket.state) => unknown) =>
-    selector(mockSocket.state),
+  useMcpxStore: (selector: (state: typeof mockMcpx.state) => unknown) =>
+    selector(mockMcpx.state),
 }));
 
 const idleMutation = { mutateAsync: vi.fn(), isPending: false };
@@ -41,8 +41,8 @@ const idleMutation = { mutateAsync: vi.fn(), isPending: false };
 describe("SkillCapabilitiesEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSocket.state.appConfig = undefined;
-    mockSocket.state.systemState = systemState();
+    mockMcpx.state.appConfig = undefined;
+    mockMcpx.state.systemState = systemState();
     vi.mocked(useGetMCPServers).mockReturnValue({
       data: [],
     } as never);
@@ -82,7 +82,7 @@ describe("SkillCapabilitiesEditor", () => {
   it("saves selected capabilities without sending skill details", async () => {
     const user = userEvent.setup();
     const updateMutation = { mutateAsync: vi.fn(), isPending: false };
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -138,7 +138,7 @@ describe("SkillCapabilitiesEditor", () => {
   it("removes capabilityGroup when all selected capabilities are cleared", async () => {
     const user = userEvent.setup();
     const updateMutation = { mutateAsync: vi.fn(), isPending: false };
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -185,7 +185,7 @@ describe("SkillCapabilitiesEditor", () => {
 
   it("lists selected MCP servers and filters the picker when a linked server is clicked", async () => {
     const user = userEvent.setup();
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -253,7 +253,7 @@ describe("SkillCapabilitiesEditor", () => {
   it("stores multiple selected MCP server filters in the URL", async () => {
     const user = userEvent.setup();
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -288,7 +288,7 @@ describe("SkillCapabilitiesEditor", () => {
   it("unlinks all selected capabilities for a server from the linked capabilities card", async () => {
     const user = userEvent.setup();
     const updateMutation = { mutateAsync: vi.fn(), isPending: false };
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -373,7 +373,7 @@ describe("SkillCapabilitiesEditor", () => {
       ),
     ).toBeInTheDocument();
 
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",
@@ -509,7 +509,7 @@ describe("SkillCapabilitiesEditor", () => {
       mutateAsync: vi.fn().mockRejectedValue(new Error("Nope")),
       isPending: false,
     };
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       targetServers: [
         targetServer({
           name: "github",

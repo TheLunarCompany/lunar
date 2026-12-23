@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accessControlsStore } from "@/store/access-controls";
-import { socketStore } from "@/store/socket";
+import { mcpxStore } from "@/store/mcpx";
 import { apiClient } from "@/lib/api";
 import { useToolCatalog } from "./useToolCatalog";
 
@@ -33,7 +33,7 @@ const READERS_GROUP = {
 function seedData() {
   accessControlsStore.setState({ toolGroups: [READERS_GROUP], profiles: [] });
 
-  socketStore.setState({
+  mcpxStore.setState({
     appConfig: {
       permissions: {
         default: { _type: "default-allow", block: [] },
@@ -108,7 +108,7 @@ describe("useToolCatalog - editing a tool group's tools", () => {
       profiles: [],
       hasPendingChanges: false,
     });
-    socketStore.setState({ appConfig: null, systemState: null });
+    mcpxStore.setState({ appConfig: null, systemState: null });
   });
 
   afterEach(() => {
@@ -117,7 +117,7 @@ describe("useToolCatalog - editing a tool group's tools", () => {
       profiles: [],
       hasPendingChanges: false,
     });
-    socketStore.setState({ appConfig: null, systemState: null });
+    mcpxStore.setState({ appConfig: null, systemState: null });
   });
 
   it("keeps the group's existing tools selected while searching for a new tool to add, and saves the merged set", async () => {

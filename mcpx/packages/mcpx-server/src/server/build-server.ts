@@ -18,7 +18,6 @@ import { buildOAuthRouter } from "./oauth-router.js";
 import { buildCatalogRouter } from "./catalog.js";
 import { buildDownstreamTransportsRouter } from "./downstream-transports.js";
 import { buildSkillsRouter } from "./skills.js";
-import { bindUIWebsocket } from "./ws-ui.js";
 import {
   buildConnectionCloseMiddleware,
   buildHealthcheckHandler,
@@ -153,9 +152,6 @@ export async function buildMcpxServer(
       logger.child({ component: "SkillsRouter" }),
     ),
   );
-
-  // Bind UI websocket
-  bindUIWebsocket(server, services, logger.child({ component: "ws-ui" }));
 
   return server;
 }

@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useDashboardStore, useModalsStore, useSocketStore } from "@/store";
+import { useDashboardStore, useModalsStore, useMcpxStore } from "@/store";
 import { Agent, McpServer } from "@/types";
 import { serversEqual } from "@/utils/server-comparison";
 import {
@@ -146,7 +146,7 @@ const ConnectivityDiagramComponent = ({
   const setOptimisticallyRemovedServerName = useDashboardStore(
     (s) => s.setOptimisticallyRemovedServerName,
   );
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
   const { mutateAsync: setTargetServerActiveAsync } =

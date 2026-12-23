@@ -10,12 +10,10 @@ import { type FC, type PropsWithChildren } from "react";
 import { useLocation } from "react-router-dom";
 import { UserDetails } from "@/components/UserDetails";
 import { OboEditBanner } from "@/components/OboEditBanner";
-import { OboActorGuard } from "@/components/OboActorGuard";
-import { useIdentityLiveSync } from "@/data/identity";
 import { useAuth } from "@/contexts/useAuth";
 import { useMcpxConnection } from "@/hooks/useMcpxConnection";
 import { routes } from "@/routes";
-import { useModalsStore, useSocketStore } from "@/store";
+import { useModalsStore, useMcpxStore } from "@/store";
 import { SystemState } from "@mcpx/shared-model";
 import type { McpxProbeState } from "@/hooks/useMcpxProbe";
 import type { InstanceStatus, PanelStatus } from "@/model/instance-status";
@@ -43,8 +41,6 @@ export const Layout: FC<LayoutProps> = ({
 
   // Connect to mcpx-server when authenticated
   useMcpxConnection(enableConnection && probeState.type === "ready");
-  // Keep cached identity in sync with hub-pushed changes (e.g. OBO start/finish)
-  useIdentityLiveSync();
 
   const {
     closeAddServerModal,
@@ -70,7 +66,7 @@ export const Layout: FC<LayoutProps> = ({
     isPending,
     serializedAppConfig,
     systemState,
-  } = useSocketStore((s) => ({
+  } = useMcpxStore((s) => ({
     activeCallCount: s.activeCallCount,
     connectError: s.connectError,
     connectionRejectedHubRequired: s.connectionRejectedHubRequired,
@@ -117,7 +113,6 @@ export const Layout: FC<LayoutProps> = ({
     <>
       <SidebarProvider>
         <div className="flex h-svh w-full flex-col">
-          <OboActorGuard />
           <OboEditBanner />
           <div
             data-testid="layout-shell"

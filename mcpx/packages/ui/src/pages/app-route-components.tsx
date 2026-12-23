@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet } from "react-router-dom";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
 import { Layout } from "@/components/layout/Layout";
@@ -7,9 +7,10 @@ import LoadingScreen from "@/components/LoadingScreen";
 import EnterpriseLoginScreen from "@/components/EnterpriseLoginScreen";
 import UnauthorizedScreen from "@/components/UnauthorizedScreen";
 import { useAuth } from "@/contexts/useAuth";
+import { OboActorGuard } from "@/components/OboActorGuard";
 import { ConnectionManager } from "@/components/ConnectionManager";
 import { isToolsPageMockEnabled } from "@/mocks/tools-page/config";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 export function RootRoute() {
   return (
@@ -20,7 +21,8 @@ export function RootRoute() {
 }
 
 export function AuthenticatedLayoutRoute() {
-  const hasTransportError = useSocketStore((state) => state.connectError);
+  const firstMcpxRef = useRef<string | null>(null);
+  const hasTransportError = useMcpxStore((state) => state.connectError);
   const {
     loginRequired,
     isAuthenticated: isUserAuthenticated,
@@ -56,6 +58,7 @@ export function AuthenticatedLayoutRoute() {
   return (
     <>
       <ConnectionManager enabled={isProbeReady && !isToolsPageMockEnabled} />
+      <OboActorGuard firstMcpxRef={firstMcpxRef} />
       <Layout probeState={probeState} enableConnection={isProbeReady}>
         <Outlet />
       </Layout>

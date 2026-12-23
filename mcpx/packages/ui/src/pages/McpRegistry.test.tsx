@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   addServerAsync: vi.fn(),
   canAddCustom: true,
   catalogServers: [] as CatalogMCPServerConfigByNameItem[],
-  socketState: {
+  mcpxState: {
     appConfig: { targetServerAttributes: {} },
     systemState: { targetServers: [] as TargetServer[] },
   },
@@ -44,9 +44,9 @@ vi.mock("@/data/permissions", () => ({
 }));
 
 vi.mock("@/store", () => ({
-  useSocketStore: (
-    selector: (state: typeof mocks.socketState) => unknown,
-  ): unknown => selector(mocks.socketState),
+  useMcpxStore: (
+    selector: (state: typeof mocks.mcpxState) => unknown,
+  ): unknown => selector(mocks.mcpxState),
 }));
 
 vi.mock("@/components/ui/use-toast", () => ({
@@ -112,7 +112,7 @@ describe("McpRegistry", () => {
     mocks.addError = null;
     mocks.canAddCustom = true;
     mocks.catalogServers = [githubCatalogServer];
-    mocks.socketState.systemState.targetServers = [];
+    mocks.mcpxState.systemState.targetServers = [];
   });
 
   it("hides custom and migrate tabs without edit permission", () => {
@@ -184,9 +184,7 @@ describe("McpRegistry", () => {
   });
 
   it("shows installed status instead of an add action", () => {
-    mocks.socketState.systemState.targetServers = [
-      createInstalledGithubServer(),
-    ];
+    mocks.mcpxState.systemState.targetServers = [createInstalledGithubServer()];
 
     renderRegistry();
 

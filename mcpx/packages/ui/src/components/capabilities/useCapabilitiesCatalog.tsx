@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { useToast } from "@/components/ui/use-toast";
-import { useSocketStore } from "@/store/socket";
+import { useMcpxStore } from "@/store/mcpx";
 import {
   createCapabilityGroup,
   deleteCapabilityGroup,
@@ -193,7 +193,7 @@ function getErrorDescription(error: unknown): string {
 }
 
 export function useCapabilitiesCatalog() {
-  const { systemState, appConfig } = useSocketStore((state) => ({
+  const { systemState, appConfig } = useMcpxStore((state) => ({
     systemState: state.systemState,
     appConfig: state.appConfig,
   }));

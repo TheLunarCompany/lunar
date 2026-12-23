@@ -12,8 +12,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import { FeatureFlagOverridePanel } from "@/components/FeatureFlagOverridePanel";
 import { PendoBootstrap } from "@/components/PendoBootstrap";
+import { pausePollingWhenIdle } from "@/lib/idle-polling";
 
 const queryClient = new QueryClient();
+pausePollingWhenIdle();
 
 function App() {
   useEffect(() => {

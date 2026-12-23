@@ -2,19 +2,21 @@ import { InitiateServerAuthResult } from "@mcpx/shared-model";
 import { useMutation } from "@tanstack/react-query";
 import { axiosClient } from "./axios-client";
 import { getMcpxServerURL } from "@/config/api-config";
+import { notifyApiWrite } from "@/lib/api-writes";
 
 export async function initiateServerAuth({
   serverName,
 }: {
   serverName: string;
 }): Promise<InitiateServerAuthResult["data"]> {
-  const url = getMcpxServerURL("http");
+  const url = getMcpxServerURL();
   const response = await axiosClient.post<InitiateServerAuthResult["data"]>(
     `${url}/auth/initiate/${encodeURIComponent(serverName)}`,
     {
       callbackUrl: `${url}/auth/callback`,
     },
   );
+  notifyApiWrite();
   return response.data;
 }
 

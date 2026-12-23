@@ -10,7 +10,7 @@ import McpServerAdd from "./McpServerAdd";
 const mocks = vi.hoisted(() => ({
   addServerAsync: vi.fn(),
   toast: vi.fn(),
-  socketState: {
+  mcpxState: {
     systemState: {
       targetServers: [] as Array<{ name: string; catalogItemId?: string }>,
     },
@@ -30,9 +30,9 @@ vi.mock("@/hooks/useDomainIcon", () => ({
   useDomainIcon: () => undefined,
 }));
 vi.mock("@/store", () => ({
-  useSocketStore: (
-    selector: (state: typeof mocks.socketState) => unknown,
-  ): unknown => selector(mocks.socketState),
+  useMcpxStore: (
+    selector: (state: typeof mocks.mcpxState) => unknown,
+  ): unknown => selector(mocks.mcpxState),
 }));
 
 const githubServer = catalogServer({
@@ -49,7 +49,7 @@ const linearServer = catalogServer({
 describe("McpServerAdd", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.socketState.systemState.targetServers = [];
+    mocks.mcpxState.systemState.targetServers = [];
     vi.mocked(useGetMCPServers).mockReturnValue({
       data: [githubServer, linearServer],
       isLoading: false,

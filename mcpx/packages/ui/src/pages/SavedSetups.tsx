@@ -45,7 +45,7 @@ import { routes } from "@/routes";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatDateTimeLong } from "@/utils";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { pluralizeWithCount } from "@mcpx/toolkit-ui/src/utils/string-utils";
 import { useSkillsFeatureEnabled } from "@/data/skills";
 import { useSkills } from "@/data/skills";
@@ -149,7 +149,7 @@ export default function SavedSetups() {
 
   const goToDashboard = () => navigate(routes.dashboard);
 
-  const { systemState, appConfig } = useSocketStore((s) => ({
+  const { systemState, appConfig } = useMcpxStore((s) => ({
     systemState: s.systemState,
     appConfig: s.appConfig,
   }));

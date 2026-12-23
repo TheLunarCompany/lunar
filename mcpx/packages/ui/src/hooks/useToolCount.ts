@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useAccessControlsStore, useSocketStore } from "@/store";
+import { useAccessControlsStore, useMcpxStore } from "@/store";
 import {
   type AgentForTools,
   getAvailableToolsForAgent,
@@ -22,11 +22,11 @@ export interface UseToolCountOptions {
 export function useToolCount(options?: UseToolCountOptions) {
   const skillsFeatureEnabled = useSkillsFeatureEnabled().data ?? false;
   const toolGroups = useAccessControlsStore((s) => s.toolGroups);
-  const appConfig = useSocketStore((s) => s.appConfig);
-  const connectedClients = useSocketStore(
+  const appConfig = useMcpxStore((s) => s.appConfig);
+  const connectedClients = useMcpxStore(
     (s) => s.systemState?.connectedClients ?? [],
   );
-  const targetServers = useSocketStore((s) => s.systemState?.targetServers);
+  const targetServers = useMcpxStore((s) => s.systemState?.targetServers);
   const skillsQuery = useSkills({
     enabled: skillsFeatureEnabled && options?.agent != null,
   });

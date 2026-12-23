@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 
 export const GeminiCliInstructions: React.FC = () => {
-  const mcpxUrl = getMcpxServerURL("http");
+  const mcpxUrl = getMcpxServerURL();
   const [copied, setCopied] = useState(false);
   const commandText = `gemini mcp add --transport http mcpx ${mcpxUrl}/mcp --scope user`;
 

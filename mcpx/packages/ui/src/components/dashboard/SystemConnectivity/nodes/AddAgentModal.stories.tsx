@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AddAgentModal } from "./AddAgentModal";
-import { withSocketStore } from "@/stories/decorators";
+import { withMcpxStore } from "@/stories/decorators";
 
 const meta = {
   title: "Dashboard/Diagram/AddAgentModal",
   component: AddAgentModal,
-  decorators: [withSocketStore()],
+  decorators: [withMcpxStore()],
 } satisfies Meta<typeof AddAgentModal>;
 
 export default meta;

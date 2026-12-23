@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { McpxServerCard } from "./McpxServerCard";
-import { withSocketStore } from "@/stories/decorators";
+import { withMcpxStore } from "@/stories/decorators";
 import { fn } from "@storybook/test";
 
 const meta = {
   title: "Dashboard/McpxServerCard",
   component: McpxServerCard,
-  decorators: [withSocketStore()],
+  decorators: [withMcpxStore()],
   args: {
     onToggleChange: fn(),
   },

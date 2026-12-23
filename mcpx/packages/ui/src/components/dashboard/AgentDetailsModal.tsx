@@ -26,7 +26,7 @@ import { formatDateTime } from "@/utils";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAccessControlsStore, useSocketStore } from "@/store";
+import { useAccessControlsStore, useMcpxStore } from "@/store";
 import { apiClient } from "@/lib/api";
 import { routes } from "@/routes";
 import type { ConnectionState, ConsumerConfig } from "@mcpx/shared-model";
@@ -163,7 +163,7 @@ export const AgentDetailsModal = ({
 
   const [internalOpen, setInternalOpen] = useState(false);
 
-  const { systemState, appConfig } = useSocketStore((s) => ({
+  const { systemState, appConfig } = useMcpxStore((s) => ({
     systemState: s.systemState,
     appConfig: s.appConfig,
   }));
@@ -434,7 +434,7 @@ export const AgentDetailsModal = ({
       lastInitializedProfilesRef.current !== configPermission.fingerprint;
     if (!agentChanged && !configChanged) return;
 
-    // Don't clobber in-progress edits from a WebSocket push
+    // Don't clobber in-progress edits from a poll
     if (!agentChanged && configChanged && dirtyRef.current) return;
 
     isInitializingRef.current = true;

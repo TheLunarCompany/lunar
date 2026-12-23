@@ -1,3 +1,4 @@
+import type { HubNotConnectedResponse } from "@mcpx/shared-model";
 import type { NextFunction, Request, Response } from "express";
 import { HubConnectionError, HubService } from "../services/hub.js";
 import { Logger } from "winston";
@@ -26,7 +27,7 @@ export type HubConnectionCheckResult =
 
 /**
  * Checks if connection should be allowed based on hub authentication status.
- * Pure logic that can be reused in both Express middleware and Socket.IO handlers.
+ * Pure logic that can be reused in Express middleware.
  */
 export function checkHubConnection(
   hubService: HubService,
@@ -86,6 +87,6 @@ export function makeHubConnectionGuard(
       message: "Server requires active hub connection",
       hubStatus: result.status,
       connectionError: result.connectionError?.toJSON(),
-    });
+    } satisfies HubNotConnectedResponse);
   };
 }

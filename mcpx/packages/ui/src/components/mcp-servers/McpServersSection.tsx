@@ -52,7 +52,7 @@ import {
 import { useInitiateServerAuth } from "@/data/server-auth";
 import { routes } from "@/routes";
 import { Link } from "react-router-dom";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 type McpServersSectionProps = {
   servers: TargetServer[];
@@ -216,7 +216,7 @@ function matchesAnnotationFilter(
 }
 
 export function McpServersSection({ servers }: McpServersSectionProps) {
-  const appConfig = useSocketStore((state) => state.appConfig);
+  const appConfig = useMcpxStore((state) => state.appConfig);
   const [expandedServers, setExpandedServers] = useState<Set<string>>(
     () => new Set(),
   );

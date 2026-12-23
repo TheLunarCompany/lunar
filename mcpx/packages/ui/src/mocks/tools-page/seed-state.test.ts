@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { socketStore } from "@/store/socket";
+import { mcpxStore } from "@/store/mcpx";
 import { toolsStore } from "@/store/tools";
 import { isActive } from "@/utils";
 import { seedToolsPageMockState } from "./seed-state";
 
 describe("seedToolsPageMockState", () => {
   beforeEach(() => {
-    window.__MCPX_TEST_MODE__ = false;
-    socketStore.setState({
+    mcpxStore.setState({
       appConfig: null,
       isConnected: false,
       isPending: true,
@@ -17,12 +16,11 @@ describe("seedToolsPageMockState", () => {
     toolsStore.setState({ customTools: [], tools: [] });
   });
 
-  it("seeds socket and tools state for the tools page dev mock", () => {
+  it("seeds mcpx and tools state for the tools page dev mock", () => {
     seedToolsPageMockState();
 
-    const state = socketStore.getState();
+    const state = mcpxStore.getState();
 
-    expect(window.__MCPX_TEST_MODE__).toBe(true);
     expect(state.isConnected).toBe(true);
     expect(state.isPending).toBe(false);
     expect(state.serializedAppConfig).toEqual(
@@ -175,7 +173,7 @@ describe("seedToolsPageMockState", () => {
   it("keeps every mock tool group described", () => {
     seedToolsPageMockState();
 
-    const toolGroups = socketStore.getState().appConfig?.toolGroups ?? [];
+    const toolGroups = mcpxStore.getState().appConfig?.toolGroups ?? [];
 
     expect(toolGroups.length).toBeGreaterThan(0);
     expect(toolGroups.every((group) => group.description?.trim())).toBe(true);
@@ -184,7 +182,7 @@ describe("seedToolsPageMockState", () => {
   it("keeps the team-platform to github flow active", () => {
     seedToolsPageMockState();
 
-    const state = socketStore.getState();
+    const state = mcpxStore.getState();
     const github = state.systemState?.targetServers.find(
       (server) => server.name === "github",
     );

@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { routes } from "@/routes";
-import { useSocketStore, type SocketStore } from "@/store";
+import { useMcpxStore, type McpxStore } from "@/store";
 import type { Skill } from "@mcpx/shared-model";
 import {
   Clock,
@@ -76,7 +76,7 @@ export function SkillCard({
   const navigate = useNavigate();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const { systemState, appConfig } = useSocketStore((s) => ({
+  const { systemState, appConfig } = useMcpxStore((s) => ({
     systemState: s.systemState,
     appConfig: s.appConfig,
   }));
@@ -307,8 +307,8 @@ function isProviderMissingOrInactive({
   appConfig,
 }: {
   providerName: string;
-  systemState: SocketStore["systemState"];
-  appConfig: SocketStore["appConfig"];
+  systemState: McpxStore["systemState"];
+  appConfig: McpxStore["appConfig"];
 }) {
   const isMissing = systemState
     ? !systemState.targetServers?.some((server) => server.name === providerName)

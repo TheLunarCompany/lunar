@@ -22,7 +22,7 @@ import {
   splitSkillCapabilitySelectionKey,
 } from "@/mapping/skill-capabilities";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { Loader2 } from "lucide-react";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
 import { useEffect, useMemo } from "react";
@@ -41,7 +41,7 @@ export default function SkillCapabilitiesEditor() {
     "mcp",
     parseAsNativeArrayOf(parseAsString).withDefault([]),
   );
-  const { appConfig, systemState } = useSocketStore((state) => ({
+  const { appConfig, systemState } = useMcpxStore((state) => ({
     appConfig: state.appConfig,
     systemState: state.systemState,
   }));

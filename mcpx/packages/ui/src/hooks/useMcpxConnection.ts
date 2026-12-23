@@ -86,7 +86,7 @@ export function useMcpxConnection(enabled: boolean = true) {
     dispatch({ type: "CONNECT_START" });
 
     try {
-      const response = await fetch(`${getMcpxServerURL("http")}/auth/mcpx`, {
+      const response = await fetch(`${getMcpxServerURL()}/auth/mcpx`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -122,7 +122,7 @@ export function useMcpxConnection(enabled: boolean = true) {
     if (!state.isConnected) return;
 
     try {
-      await fetch(`${getMcpxServerURL("http")}/auth/mcpx`, {
+      await fetch(`${getMcpxServerURL()}/auth/mcpx`, {
         method: "DELETE",
         credentials: loginRequired ? "include" : "same-origin",
       });

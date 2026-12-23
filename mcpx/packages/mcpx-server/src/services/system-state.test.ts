@@ -15,32 +15,6 @@ describe("MetricRecorder", () => {
     expect(Object.keys(metrics.targetServers).length).toBe(0);
   });
 
-  it("publishes active counts without notifying full-state subscribers", async () => {
-    const recorder = new SystemStateTracker(new ManualClock(), noOpLogger);
-    let resolveCall!: (value: string) => void;
-    const call = new Promise<string>((resolve) => {
-      resolveCall = resolve;
-    });
-    const fullStateCounts: number[] = [];
-    const activityCounts: number[] = [];
-
-    recorder.subscribe((snapshot) => {
-      fullStateCounts.push(snapshot.activeCallCount ?? 0);
-    });
-    recorder.subscribeToActiveCallCountUpdates((activeCallCount) => {
-      activityCounts.push(activeCallCount);
-    });
-
-    const tracked = recorder.trackActiveCall(() => call);
-
-    expect(recorder.export().activeCallCount).toBe(1);
-    resolveCall("done");
-    await expect(tracked).resolves.toBe("done");
-    expect(recorder.export().activeCallCount).toBe(0);
-    expect(fullStateCounts).toEqual([0]);
-    expect(activityCounts).toEqual([1, 0]);
-  });
-
   it("keeps overlapping calls active until the last call settles", async () => {
     const recorder = new SystemStateTracker(new ManualClock(), noOpLogger);
     let resolveFirst!: () => void;
@@ -198,8 +172,6 @@ describe("MetricRecorder", () => {
       tools: [],
     });
 
-    const snapshots: ReturnType<typeof recorder.export>[] = [];
-    recorder.subscribe((snapshot) => snapshots.push(snapshot));
     recorder.updateTargetServerDisplayNames([
       {
         catalogItemId: "catalog-1",
@@ -208,7 +180,6 @@ describe("MetricRecorder", () => {
       },
     ]);
 
-    expect(snapshots).toHaveLength(2);
     expect(recorder.export().targetServers[0]).toMatchObject({
       name: "atlassin",
       catalogItemId: "catalog-1",
@@ -217,20 +188,32 @@ describe("MetricRecorder", () => {
     });
   });
 
-  it("does not notify when no target server matches a display name change", () => {
-    const recorder = new SystemStateTracker(new ManualClock(), noOpLogger);
-    const snapshots: ReturnType<typeof recorder.export>[] = [];
-    recorder.subscribe((snapshot) => snapshots.push(snapshot));
+  it("leaves the state unchanged when no target server matches", () => {
+    const clock = new ManualClock();
+    const recorder = new SystemStateTracker(clock, noOpLogger);
+    recorder.recordTargetServerConnection({
+      _type: "stdio",
+      state: { type: "connected" },
+      command: "start-server",
+      name: "server1",
+      displayName: "Old label",
+      originalTools: [],
+      prompts: [],
+      originalPrompts: [],
+      tools: [],
+    });
+    const rename = (serverName: string): void =>
+      recorder.updateTargetServerDisplayNames([
+        { catalogItemId: "missing", serverName, displayName: "New label" },
+      ]);
+    const before = recorder.export();
+    clock.advanceBy(100);
 
-    recorder.updateTargetServerDisplayNames([
-      {
-        catalogItemId: "missing",
-        serverName: "missing",
-        displayName: "New label",
-      },
-    ]);
+    rename("missing");
+    expect(recorder.export()).toEqual(before);
 
-    expect(snapshots).toHaveLength(1);
+    rename("server1");
+    expect(recorder.export()).not.toEqual(before);
   });
 
   it("should record target server disconnection", () => {
@@ -480,58 +463,6 @@ describe("MetricRecorder", () => {
       );
       expect(tool1After?.usage.callCount).toBe(1);
       expect(metricsAfter.targetServers[0]?.tools).toHaveLength(1);
-    });
-
-    it("should notify listeners on tools update", () => {
-      const clock = new ManualClock();
-      const recorder = new SystemStateTracker(clock, noOpLogger);
-      recorder.recordTargetServerConnection({
-        _type: "stdio",
-        state: { type: "connected" },
-        command: "start-server",
-        name: "server1",
-        originalTools,
-        tools: originalTools,
-        prompts: [],
-        originalPrompts: [],
-      });
-
-      // Subscribe returns initial state immediately (1 call)
-      let notificationCount = 0;
-      recorder.subscribe(() => {
-        notificationCount++;
-      });
-      expect(notificationCount).toBe(1);
-
-      // updateTargetServerTools triggers another notification
-      recorder.updateTargetServerTools({
-        name: "server1",
-        tools: [{ name: "tool1", inputSchema: { type: "object" as const } }],
-        originalTools,
-      });
-
-      expect(notificationCount).toBe(2);
-    });
-
-    it("should not notify for non-existent server", () => {
-      const clock = new ManualClock();
-      const recorder = new SystemStateTracker(clock, noOpLogger);
-
-      // Subscribe returns initial state immediately (1 call)
-      let notificationCount = 0;
-      recorder.subscribe(() => {
-        notificationCount++;
-      });
-      expect(notificationCount).toBe(1);
-
-      // Update for non-existent server should not trigger notification
-      recorder.updateTargetServerTools({
-        name: "non-existent",
-        tools: originalTools,
-        originalTools,
-      });
-
-      expect(notificationCount).toBe(1);
     });
 
     it("should preserve annotations through recordTargetServerConnection", () => {

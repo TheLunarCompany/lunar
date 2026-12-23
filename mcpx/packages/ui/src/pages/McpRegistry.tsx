@@ -44,7 +44,7 @@ import {
   filterAndSortCatalogServers,
 } from "@/mapping/catalog-servers";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import type { McpServerStatus } from "@/types";
 import { getMcpServerStatusFromTargetServer } from "@/components/dashboard/helpers";
 
@@ -165,11 +165,11 @@ function MultiServerAddWarningDescription({
 
 export default function McpRegistry() {
   const navigate = useNavigate();
-  const systemState = useSocketStore((s) => s.systemState);
-  const targetServers = useSocketStore(
+  const systemState = useMcpxStore((s) => s.systemState);
+  const targetServers = useMcpxStore(
     (state) => state.systemState?.targetServers ?? [],
   );
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
   const {

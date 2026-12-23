@@ -66,6 +66,39 @@ describe("OboEditBanner", () => {
     ).toBeDisabled();
   });
 
+  it("offers End editing again when a second edit starts", async () => {
+    let ended = 0;
+    const tree = () => (
+      <OboEditBanner
+        exitObo={async () => {
+          ended += 1;
+        }}
+      />
+    );
+    vi.mocked(useIdentity).mockReturnValue(editedSpace("HOSTED_MCP_SERVER"));
+    const { rerender } = render(tree());
+    fireEvent.click(screen.getByRole("button", { name: "End editing" }));
+    await waitFor(() => expect(ended).toBe(1));
+    // The ended edit is still on screen, so the button stays off.
+    rerender(tree());
+    expect(screen.getByRole("button", { name: "Ending..." })).toBeDisabled();
+
+    vi.mocked(useIdentity).mockReturnValue({
+      data: {
+        identity: {
+          mode: "enterprise",
+          entity: { entityType: "user", role: "admin" },
+        },
+      },
+    } as IdentityResult);
+    rerender(tree());
+    expect(screen.queryByRole("button")).toBeNull();
+
+    vi.mocked(useIdentity).mockReturnValue(editedSpace("HOSTED_MCP_SERVER"));
+    rerender(tree());
+    expect(screen.getByRole("button", { name: "End editing" })).toBeEnabled();
+  });
+
   it("keeps the editing text and End editing for a hosted MCP server", () => {
     vi.mocked(useIdentity).mockReturnValue(editedSpace("HOSTED_MCP_SERVER"));
     render(<OboEditBanner exitObo={async () => {}} />);

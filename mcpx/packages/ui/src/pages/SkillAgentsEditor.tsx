@@ -15,7 +15,7 @@ import {
 import { useUnsavedChangesPrompt } from "@/hooks/useUnsavedChangesPrompt";
 import { buildSkillAgentSelection } from "@/mapping/skill-agents";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import type { ScopeSubject } from "@mcpx/shared-model";
 import { useMemo, useState } from "react";
 import { generatePath, useNavigate, useParams } from "react-router-dom";
@@ -26,7 +26,7 @@ export default function SkillAgentsEditor() {
   const skillQuery = useSkill(id ?? "");
   const enabledSkillsQuery = useEnabledSkills();
   const updateSkillEnablement = useUpdateSkillEnablement();
-  const systemState = useSocketStore((state) => state.systemState);
+  const systemState = useMcpxStore((state) => state.systemState);
   const [isDirty, setIsDirty] = useState(false);
   const { allowNextNavigation } = useUnsavedChangesPrompt(isDirty);
 

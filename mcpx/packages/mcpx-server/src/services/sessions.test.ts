@@ -1444,29 +1444,29 @@ describe("SessionsManager recovery", () => {
     await manager.shutdown();
   });
 
-  it("sweep prunes an expired offline agent and notifies subscribers", async () => {
+  it("sweep prunes an expired offline agent", async () => {
     const clock = new ManualClock();
+    const start = clock.now();
     const systemState = new SystemStateTracker(clock, noOpLogger, {
       disconnectedRetentionMs: 50,
     });
     systemState.recordDisconnectedClient({
       sessionId: "old",
       client: { clientId: "agent-1" },
-      disconnectedAt: clock.now().getTime(),
+      disconnectedAt: start.getTime(),
     });
-    const snapshots: ReturnType<typeof systemState.export>[] = [];
-    systemState.subscribe((s) => snapshots.push(s));
+    const isListed = (): boolean =>
+      systemState.export().connectedClients.some((c) => c.sessionId === "old");
+    expect(isListed()).toBe(true);
 
     systemState.startRetentionSweep(10);
     clock.advanceBy(100);
     await waitFor(40);
     systemState.stopRetentionSweep();
 
-    const last = snapshots[snapshots.length - 1];
-    expect(last?.connectedClients.some((c) => c.sessionId === "old")).toBe(
-      false,
-    );
-    expect(snapshots.length).toBeGreaterThan(1);
+    // export() prunes too, so read back at the start time to see the sweep's work.
+    clock.set(start);
+    expect(isListed()).toBe(false);
   });
 });
 

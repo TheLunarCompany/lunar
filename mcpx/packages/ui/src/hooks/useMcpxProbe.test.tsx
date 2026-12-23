@@ -13,7 +13,7 @@ vi.mock("@/config/runtime-config", () => ({
 }));
 
 vi.mock("@/config/api-config", () => ({
-  getMcpxServerURL: (transport: string) => `http://mcpx.test/${transport}`,
+  getMcpxServerURL: () => "http://mcpx.test",
 }));
 
 const response = (body: unknown, status: number): Response =>

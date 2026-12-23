@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type AgentProfile,
   type AgentRef,
@@ -6,7 +6,7 @@ import {
   PermissionEnum,
   accessControlsStore,
 } from "./access-controls";
-import { socketStore } from "./socket";
+import { mcpxStore } from "./mcpx";
 
 const consumerAgent = (name: string): AgentRef => ({
   name,
@@ -18,8 +18,8 @@ const clientNameAgent = (name: string): AgentRef => ({
   identityType: "clientNames",
 });
 
-function resetSocketStore() {
-  socketStore.setState({
+function resetMcpxStore() {
+  mcpxStore.setState({
     appConfig: null,
     serializedAppConfig: null,
     systemState: null,
@@ -37,8 +37,8 @@ function resetAccessControlsStore() {
   });
 }
 
-function seedSocketState() {
-  socketStore.setState({
+function seedMcpxState() {
+  mcpxStore.setState({
     appConfig: {
       permissions: {
         consumers: {
@@ -109,14 +109,14 @@ function seedSocketState() {
 // either — re-enabling these tests requires reviving (or removing) the page first.
 describe.skip("accessControlsStore", () => {
   beforeEach(() => {
-    resetSocketStore();
+    resetMcpxStore();
     resetAccessControlsStore();
   });
 
-  it("initializes agent lists, tool groups, and profiles from socket state", () => {
-    seedSocketState();
+  it("initializes agent lists, tool groups, and profiles from MCPX state", () => {
+    seedMcpxState();
 
-    accessControlsStore.getState().init(socketStore.getState());
+    accessControlsStore.getState().init(mcpxStore.getState());
 
     expect(accessControlsStore.getState().agentsList).toEqual([
       consumerAgent("Claude"),
@@ -168,8 +168,8 @@ describe.skip("accessControlsStore", () => {
   });
 
   it("builds app config updates when profiles or groups change", () => {
-    seedSocketState();
-    accessControlsStore.getState().init(socketStore.getState());
+    seedMcpxState();
+    accessControlsStore.getState().init(mcpxStore.getState());
 
     const profiles: AgentProfile[] = [
       {
@@ -221,8 +221,8 @@ describe.skip("accessControlsStore", () => {
   });
 
   it("supports agent and tool group updates and can clear pending updates", () => {
-    seedSocketState();
-    accessControlsStore.getState().init(socketStore.getState());
+    seedMcpxState();
+    accessControlsStore.getState().init(mcpxStore.getState());
 
     accessControlsStore
       .getState()
@@ -257,5 +257,88 @@ describe.skip("accessControlsStore", () => {
       appConfigUpdates: null,
       hasPendingChanges: false,
     });
+  });
+});
+
+describe("MCPX updates while changes are pending", () => {
+  function receiveConfig(groupNames: string[]) {
+    mcpxStore.getState().applySnapshot({
+      systemState: {
+        targetServers: [],
+        connectedClients: [],
+        connectedClientClusters: [],
+        usage: { callCount: 0 },
+        lastUpdatedAt: "2026-01-01T00:00:00.000Z",
+      } as never,
+      appConfig: {
+        yaml: JSON.stringify({
+          permissions: {
+            default: { _type: "default-allow", block: [] },
+            consumers: {},
+          },
+          toolGroups: groupNames.map((name) => ({ name, services: {} })),
+        }),
+        version: 1,
+        lastModified: "2026-01-01T00:00:00.000Z",
+      } as never,
+    });
+  }
+
+  const setPending = (hasPendingChanges: boolean) =>
+    accessControlsStore.setState({ hasPendingChanges });
+
+  const groupNames = () =>
+    accessControlsStore.getState().toolGroups.map((group) => group.name);
+
+  // Same order as the save handlers: local edit, then the flag set again.
+  function editGroups(names: string[]) {
+    accessControlsStore
+      .getState()
+      .setToolGroups(names.map((name) => ({ id: name, name, services: {} })));
+    setPending(true);
+  }
+
+  beforeEach(() => {
+    resetAccessControlsStore();
+    resetMcpxStore();
+    receiveConfig(["Readers"]);
+    expect(groupNames()).toEqual(["Readers"]);
+  });
+
+  afterEach(() => {
+    resetAccessControlsStore();
+    mcpxStore.setState(mcpxStore.getInitialState(), true);
+  });
+
+  it("applies a config that arrived while pending once the flag clears", () => {
+    setPending(true);
+    editGroups(["Readers", "Writers"]);
+    receiveConfig(["Readers", "Writers", "Admins"]);
+    expect(groupNames()).toEqual(["Readers", "Writers"]);
+
+    setPending(false);
+
+    expect(groupNames()).toEqual(["Readers", "Writers", "Admins"]);
+  });
+
+  it("keeps the saved tool groups when the config did not change", () => {
+    setPending(true);
+    editGroups(["Readers", "Writers"]);
+
+    setPending(false);
+
+    expect(groupNames()).toEqual(["Readers", "Writers"]);
+  });
+
+  it("does not bring back a deleted group from a config between two writes", () => {
+    setPending(true);
+    receiveConfig(["Readers", "Middle"]);
+    editGroups([]);
+
+    setPending(false);
+    expect(groupNames()).toEqual([]);
+
+    receiveConfig(["Middle"]);
+    expect(groupNames()).toEqual(["Middle"]);
   });
 });

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { socketStore } from "@/store";
+import { mcpxStore } from "@/store";
 import type { Skill } from "@mcpx/shared-model";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,7 +61,7 @@ function renderCard(
 
 describe("SkillCard", () => {
   beforeEach(() => {
-    socketStore.setState({
+    mcpxStore.setState({
       appConfig: null,
       serializedAppConfig: null,
       systemState: null,
@@ -284,7 +284,7 @@ describe("SkillCard", () => {
   });
 
   it("keeps missing or inactive MCP server badges visible past the active badge limit", () => {
-    socketStore.setState({
+    mcpxStore.setState({
       systemState: {
         targetServers: [
           targetServer("github"),

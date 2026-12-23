@@ -3,7 +3,7 @@ import { getMcpxServerURL } from "@/config/api-config";
 import { SquarePlus } from "lucide-react";
 
 export const N8nWorkflowInstructions: React.FC = () => {
-  const mcpxUrl = getMcpxServerURL("http");
+  const mcpxUrl = getMcpxServerURL();
   return (
     <div className="text-sm text-mcpx-text">
       <div>

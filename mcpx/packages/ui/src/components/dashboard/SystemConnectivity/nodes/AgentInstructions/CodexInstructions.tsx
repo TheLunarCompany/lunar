@@ -2,7 +2,7 @@ import React from "react";
 import { getMcpxServerURL } from "@/config/api-config";
 
 export const CodexInstructions: React.FC = () => {
-  const mcpxUrl = getMcpxServerURL("http");
+  const mcpxUrl = getMcpxServerURL();
 
   return (
     <div className="space-y-3 text-sm text-mcpx-text">

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { validateToolGroupName } from "@/components/tools/ToolGroupSheet";
-import { socketStore, useAccessControlsStore, useSocketStore } from "@/store";
+import { mcpxStore, useAccessControlsStore, useMcpxStore } from "@/store";
 import { accessControlsStore } from "@/store/access-controls";
 import { useToast } from "@/components/ui/use-toast";
 import { toToolId } from "@/utils";
@@ -242,18 +242,18 @@ const removeToolGroupFromPermissions = async (
 };
 
 export function useToolCatalog(toolsList: ToolsItem[] = []) {
-  const { systemState, appConfig } = useSocketStore((s) => ({
+  const { systemState, appConfig } = useMcpxStore((s) => ({
     systemState: s.systemState,
     appConfig: s.appConfig,
   }));
 
-  const { toolGroups, setToolGroups, hasPendingChanges, profiles } =
-    useAccessControlsStore((s) => ({
+  const { toolGroups, setToolGroups, profiles } = useAccessControlsStore(
+    (s) => ({
       toolGroups: s.toolGroups,
       setToolGroups: s.setToolGroups,
-      hasPendingChanges: s.hasPendingChanges,
       profiles: s.profiles || [],
-    }));
+    }),
+  );
 
   const { toast, dismiss } = useToast();
 
@@ -276,13 +276,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
   const [customToolOperation, setCustomToolOperation] = useState<
     "creating" | "editing" | "deleting" | null
   >(null);
-  const [recentlyCreatedGroupIds, _setRecentlyCreatedGroupIds] = useState<
-    Set<string>
-  >(new Set());
   const [recentlyModifiedProviders, _setRecentlyModifiedProviders] = useState<
-    Set<string>
-  >(new Set());
-  const [recentlyModifiedGroupIds, _setRecentlyModifiedGroupIds] = useState<
     Set<string>
   >(new Set());
   const [cleanupTimeouts, _setCleanupTimeouts] = useState<
@@ -295,48 +289,6 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
   const [expandedProviders, setExpandedProviders] = useState<Set<string>>(
     new Set(),
   );
-
-  // Synchronize tool groups with app config to remove orphaned groups
-  // Skip sync when creating/editing groups or when there are pending changes
-  useEffect(() => {
-    // Don't sync if we're currently creating or there are pending changes
-    if (isCreating || hasPendingChanges) {
-      return;
-    }
-
-    if (appConfig?.toolGroups) {
-      const configGroups = appConfig.toolGroups;
-      const localGroups = toolGroups;
-
-      const configGroupNames = new Set(configGroups.map((g) => g.name));
-
-      // Find tool groups in UI that don't exist in config and aren't recently created or modified
-      const orphanedGroups = localGroups.filter(
-        (g) =>
-          !configGroupNames.has(g.name) &&
-          !recentlyCreatedGroupIds.has(g.id) &&
-          !recentlyModifiedGroupIds.has(g.id),
-      );
-
-      if (orphanedGroups.length > 0) {
-        const synchronizedGroups = localGroups.filter(
-          (g) =>
-            configGroupNames.has(g.name) ||
-            recentlyCreatedGroupIds.has(g.id) ||
-            recentlyModifiedGroupIds.has(g.id),
-        );
-        setToolGroups(synchronizedGroups);
-      }
-    }
-  }, [
-    appConfig?.toolGroups,
-    toolGroups,
-    recentlyCreatedGroupIds,
-    recentlyModifiedGroupIds,
-    isCreating,
-    hasPendingChanges,
-    setToolGroups,
-  ]);
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -715,7 +667,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
     };
 
     try {
-      // Set hasPendingChanges FIRST to prevent sync effect from running
+      // Set hasPendingChanges FIRST to prevent a poll from overwriting
       accessControlsStore.setState({ hasPendingChanges: true });
 
       // Create tool group via API
@@ -778,7 +730,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
       // Explicitly ensure hasPendingChanges stays true (setAppConfigUpdates might recalculate it)
       accessControlsStore.setState({ hasPendingChanges: true });
 
-      // Wait for socket to send a valid AppConfig update that includes our new group
+      // Wait for a poll to send a valid AppConfig update that includes our new group
       // Poll until the appConfig includes our new group or timeout after 5 seconds
 
       // Wait a bit to ensure UI updates, then close modal and reset
@@ -894,7 +846,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
         return;
       }
 
-      // Set hasPendingChanges FIRST to prevent sync effect from running
+      // Set hasPendingChanges FIRST to prevent a poll from overwriting
       accessControlsStore.setState({ hasPendingChanges: true });
 
       // Update the tool group via API
@@ -1099,7 +1051,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
     const originalGroups = [...toolGroups];
 
     try {
-      // Set hasPendingChanges FIRST to prevent socket from overwriting
+      // Set hasPendingChanges FIRST to prevent a poll from overwriting
       accessControlsStore.setState({ hasPendingChanges: true });
 
       // Clean up references to the tool group from permissions BEFORE deleting
@@ -1121,7 +1073,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
         setCurrentGroupIndex(Math.max(0, newTotalPages - 1));
       }
 
-      // Wait for socket to confirm the deletion
+      // Wait for a poll to confirm the deletion
       // Wait a bit to ensure UI updates
       setTimeout(() => {
         // Close the sheet
@@ -1268,7 +1220,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
         return;
       }
 
-      // Set hasPendingChanges FIRST to prevent socket from overwriting
+      // Set hasPendingChanges FIRST to prevent a poll from overwriting
       accessControlsStore.setState({ hasPendingChanges: true });
 
       // Update the tool group (name cannot be changed)
@@ -1283,7 +1235,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
       setToolGroups(updatedGroups);
       accessControlsStore.setState({ hasPendingChanges: true });
 
-      // Wait for socket to confirm the update
+      // Wait for a poll to confirm the update
       // Wait a bit to ensure UI updates
       setTimeout(() => {
         setIsSavingGroupChanges(false);
@@ -1426,8 +1378,8 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
       };
 
       // Check if appConfig is available before creating custom tool
-      const socketState = socketStore.getState();
-      const { appConfig, isConnected, isPending } = socketState;
+      const mcpxState = mcpxStore.getState();
+      const { appConfig, isConnected, isPending } = mcpxState;
 
       if (!appConfig) {
         // Determine the specific error message
@@ -1448,7 +1400,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
         return;
       }
 
-      // Set hasPendingChanges FIRST to prevent socket from overwriting
+      // Set hasPendingChanges FIRST to prevent a poll from overwriting
       accessControlsStore.setState({ hasPendingChanges: true });
 
       // Create tool extension via API
@@ -1463,7 +1415,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
         toolExtension,
       );
 
-      // Wait for socket to confirm the creation
+      // Wait for a poll to confirm the creation
       // Wait a bit to ensure UI updates, then close modal and reset
       setTimeout(() => {
         setCustomToolOperation(null);
@@ -1583,7 +1535,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
       if (editDialogMode === "edit") {
         // For editing, we need to find the original tool by searching the config
         // since the custom tool data might not have the correct originalToolName
-        const { appConfig } = socketStore.getState();
+        const { appConfig } = mcpxStore.getState();
         const toolExtensions = appConfig?.toolExtensions?.services || {};
 
         for (const [serviceName, serviceTools] of Object.entries(
@@ -1813,8 +1765,8 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
     setCustomToolOperation("deleting");
 
     try {
-      const socketState = socketStore.getState();
-      if (!socketState.appConfig) {
+      const mcpxState = mcpxStore.getState();
+      if (!mcpxState.appConfig) {
         toast({
           title: "Error",
           description: "Unable to delete. Please try again in a moment.",
@@ -1826,7 +1778,7 @@ export function useToolCatalog(toolsList: ToolsItem[] = []) {
 
       accessControlsStore.setState({ hasPendingChanges: true });
 
-      const { appConfig: currentAppConfig } = socketStore.getState();
+      const { appConfig: currentAppConfig } = mcpxStore.getState();
       const toolExtensions = currentAppConfig?.toolExtensions?.services || {};
       let originalToolName: string | undefined;
       let customToolName: string | undefined;

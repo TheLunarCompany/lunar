@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAddMcpServer } from "@/data/mcp-server";
 import { useGetMCPServers } from "@/data/catalog-servers";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { usePermissions } from "@/data/permissions";
 import {
@@ -202,8 +202,8 @@ function MultiServerAddWarningDescription({
 }
 
 export const AddServerModal = ({ onClose }: { onClose: () => void }) => {
-  const systemState = useSocketStore((s) => s.systemState);
-  const { appConfig } = useSocketStore((s) => ({
+  const systemState = useMcpxStore((s) => s.systemState);
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
   const {
@@ -417,7 +417,7 @@ export const AddServerModal = ({ onClose }: { onClose: () => void }) => {
           });
           // Reset form state before closing
           resetFormState();
-          // Close the modal - the system state will be updated via socket
+          // Close the modal - the system state will be updated by the next poll
           onClose();
         },
         onError: (error) => {

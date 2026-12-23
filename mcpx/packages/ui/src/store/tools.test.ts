@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { socketStore } from "./socket";
+import { mcpxStore } from "./mcpx";
 import { toolsStore, type CustomTool } from "./tools";
 
-function resetSocketStore() {
-  socketStore.setState({
+function resetMcpxStore() {
+  mcpxStore.setState({
     appConfig: null,
     serializedAppConfig: null,
     systemState: null,
@@ -19,11 +19,11 @@ function resetToolsStore() {
 
 describe("toolsStore", () => {
   beforeEach(() => {
-    resetSocketStore();
+    resetMcpxStore();
     resetToolsStore();
   });
 
-  it("initializes tools and custom tools from socket state", () => {
+  it("initializes tools and custom tools from MCPX state", () => {
     toolsStore.getState().init({
       appConfig: {
         permissions: {
@@ -135,7 +135,7 @@ describe("toolsStore", () => {
   });
 
   it("creates, updates, and deletes custom tool config from the current app config", async () => {
-    socketStore.setState({
+    mcpxStore.setState({
       appConfig: {
         permissions: {
           consumers: {},

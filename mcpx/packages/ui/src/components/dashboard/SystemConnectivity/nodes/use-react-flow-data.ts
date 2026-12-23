@@ -12,7 +12,7 @@ import {
 } from "@xyflow/react";
 import { CoordinateExtent } from "@xyflow/system";
 import { useCallback, useEffect, useRef } from "react";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 import {
   AgentNode,
@@ -254,7 +254,7 @@ export const useReactFlowData = ({
   const { getNodes } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
 
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
 

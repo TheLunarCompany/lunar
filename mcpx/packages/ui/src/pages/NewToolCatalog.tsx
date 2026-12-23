@@ -17,7 +17,7 @@ import type { ToolCardTool } from "@/components/tools/ToolCard";
 import { TargetServer } from "@mcpx/shared-model";
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 interface NewToolCatalogProps {
   searchFilter?: string;
@@ -136,7 +136,7 @@ export default function NewToolCatalog({
     toolGroupOperation,
   } = useToolCatalog(toolsList);
 
-  const appConfig = useSocketStore((s) => s.appConfig);
+  const appConfig = useMcpxStore((s) => s.appConfig);
 
   const inactiveProviderNames = useMemo(() => {
     const set = new Set<string>();

@@ -1,4 +1,11 @@
-import { checkHubConnection } from "./hub-connection-guard.js";
+import { hubNotConnectedResponseSchema } from "@mcpx/shared-model";
+import express from "express";
+import { AddressInfo } from "node:net";
+import { createLogger } from "winston";
+import {
+  checkHubConnection,
+  makeHubConnectionGuard,
+} from "./hub-connection-guard.js";
 import { HubService, HubConnectionError } from "../services/hub.js";
 
 describe("checkHubConnection", () => {
@@ -55,6 +62,33 @@ describe("checkHubConnection", () => {
         status: "unauthenticated",
         connectionError,
       });
+    });
+  });
+
+  describe("makeHubConnectionGuard", () => {
+    it("should answer 503 in the shared shape when hub is unauthenticated", async () => {
+      const guard = makeHubConnectionGuard(
+        createMockHubService("unauthenticated"),
+        true,
+        createLogger({ silent: true }),
+      );
+      const app = express();
+      app.get("/guarded", guard, (_req, res) => {
+        res.sendStatus(200);
+      });
+      const server = app.listen(0);
+
+      try {
+        const { port } = server.address() as AddressInfo;
+        const response = await fetch(`http://localhost:${port}/guarded`);
+
+        expect(response.status).toBe(503);
+        expect(
+          hubNotConnectedResponseSchema.parse(await response.json()).hubStatus,
+        ).toBe("unauthenticated");
+      } finally {
+        server.close();
+      }
     });
   });
 });

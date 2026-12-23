@@ -19,7 +19,6 @@ export type Identity = PersonalIdentity | EnterpriseIdentity;
 export interface IdentityServiceI {
   getIdentity(): Identity;
   setIdentity(payload: SetIdentityPayload): void;
-  subscribe(callback: (identity: Identity) => void): () => void;
   isSpace(): boolean;
   isAdmin(): boolean;
   getDisplayName(): string | undefined;
@@ -34,7 +33,6 @@ const DEFAULT_ENTERPRISE_ENTITY: SetIdentityPayload = {
 export class IdentityService implements IdentityServiceI {
   private identity: Identity;
   private logger: Logger;
-  private subscribers: Set<(identity: Identity) => void> = new Set();
   constructor(logger: Logger, config: { isEnterprise: boolean }) {
     this.logger = logger.child({ component: "IdentityService" });
 
@@ -49,13 +47,6 @@ export class IdentityService implements IdentityServiceI {
 
   getIdentity(): Identity {
     return this.identity;
-  }
-
-  subscribe(callback: (identity: Identity) => void): () => void {
-    this.subscribers.add(callback);
-    return () => {
-      this.subscribers.delete(callback);
-    };
   }
 
   getDisplayName(): string | undefined {
@@ -85,8 +76,6 @@ export class IdentityService implements IdentityServiceI {
       entityType: payload.entityType,
       role: payload.entityType === "user" ? payload.role : undefined,
     });
-
-    this.subscribers.forEach((callback) => callback(this.identity));
   }
 
   isSpace(): boolean {

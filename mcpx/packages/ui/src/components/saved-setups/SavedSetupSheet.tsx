@@ -29,7 +29,7 @@ import { useSkillsFeatureEnabled } from "@/data/skills";
 import { useSkills } from "@/data/skills";
 import { useGetMCPServers } from "@/data/catalog-servers";
 import { buildSkillCardCapabilitySummaryResolver } from "@/mapping/skills";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { useMemo, useRef } from "react";
 
 interface SavedSetupSheetProps {
@@ -57,7 +57,7 @@ export function SavedSetupSheet({
   const catalogServersQuery = useGetMCPServers({
     enabled: skillsFeatureEnabled && setup !== null,
   });
-  const systemState = useSocketStore((state) => state.systemState);
+  const systemState = useMcpxStore((state) => state.systemState);
   const summarizeCapabilities = useMemo(
     () =>
       buildSkillCardCapabilitySummaryResolver(

@@ -10,7 +10,7 @@ type StdioTargetServer = Extract<TargetServer, { _type: "stdio" }>;
 
 const mocks = vi.hoisted(() => ({
   initiateServerAuth: vi.fn(),
-  socketState: {
+  mcpxState: {
     appConfig: {
       targetServerAttributes: {},
       toolExtensions: { services: {} },
@@ -19,9 +19,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/store", () => ({
-  useSocketStore: (
-    selector: (state: typeof mocks.socketState) => unknown,
-  ): unknown => selector(mocks.socketState),
+  useMcpxStore: (
+    selector: (state: typeof mocks.mcpxState) => unknown,
+  ): unknown => selector(mocks.mcpxState),
 }));
 
 vi.mock("@/hooks/useDomainIcon", () => ({

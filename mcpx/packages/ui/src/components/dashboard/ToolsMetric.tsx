@@ -1,5 +1,5 @@
 import { Agent, McpServer } from "@/types";
-import { useAccessControlsStore, useSocketStore } from "@/store";
+import { useAccessControlsStore, useMcpxStore } from "@/store";
 import { useMemo } from "react";
 import { getTotalConnectedTools } from "@/hooks/toolCount";
 
@@ -18,8 +18,8 @@ interface UseToolsMetricProps {
  */
 export const useToolsMetric = ({ agents, servers }: UseToolsMetricProps) => {
   const toolGroups = useAccessControlsStore((state) => state.toolGroups);
-  const appConfig = useSocketStore((state) => state.appConfig);
-  const connectedClients = useSocketStore(
+  const appConfig = useMcpxStore((state) => state.appConfig);
+  const connectedClients = useMcpxStore(
     (state) => state.systemState?.connectedClients ?? [],
   );
 

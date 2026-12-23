@@ -12,7 +12,7 @@ import {
 import { toast } from "@/components/ui/use-toast";
 import SkillAgentsEditor from "./SkillAgentsEditor";
 
-const mockSocket = vi.hoisted(() => ({
+const mockMcpx = vi.hoisted(() => ({
   state: { systemState: undefined as SystemState | undefined },
 }));
 
@@ -23,8 +23,8 @@ vi.mock("@/data/skills", () => ({
 }));
 vi.mock("@/components/ui/use-toast", () => ({ toast: vi.fn() }));
 vi.mock("@/store", () => ({
-  useSocketStore: (selector: (state: typeof mockSocket.state) => unknown) =>
-    selector(mockSocket.state),
+  useMcpxStore: (selector: (state: typeof mockMcpx.state) => unknown) =>
+    selector(mockMcpx.state),
 }));
 
 const skillId = "0190a000-0000-7000-8000-000000000001";
@@ -33,7 +33,7 @@ const idleMutation = { mutateAsync: vi.fn(), isPending: false };
 describe("SkillAgentsEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSocket.state.systemState = systemState();
+    mockMcpx.state.systemState = systemState();
     vi.mocked(useSkill).mockReturnValue({
       data: existingSkill(),
       isLoading: false,
@@ -56,7 +56,7 @@ describe("SkillAgentsEditor", () => {
     vi.mocked(useUpdateSkillEnablement).mockReturnValue(
       updateMutation as never,
     );
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       connectedClientClusters: [
         {
           identityType: "consumerTag",
@@ -113,7 +113,7 @@ describe("SkillAgentsEditor", () => {
     vi.mocked(useUpdateSkillEnablement).mockReturnValue(
       updateMutation as never,
     );
-    mockSocket.state.systemState = systemState({
+    mockMcpx.state.systemState = systemState({
       connectedClientClusters: [
         {
           identityType: "clientName",

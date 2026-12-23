@@ -1,4 +1,4 @@
-import { FC, ReactNode, useState } from "react";
+import { FC, ReactNode, useEffect, useState } from "react";
 import { Lock, LucideIcon, Pencil } from "lucide-react";
 import {
   useIdentity,
@@ -86,6 +86,12 @@ export const OboEditBanner: FC<{ exitObo?: () => Promise<void> }> = ({
   // The banner only renders while this space is under OBO (editedBy below), so
   // the button is inherently space-only; this just needs the webserver base.
   const canEnd = getAdminWebserverURL() !== null;
+
+  // Ready for the next edit, once the ended one is off the screen.
+  const isUnderEdit = editedByLabel !== undefined;
+  useEffect(() => {
+    if (!isUnderEdit) setIsEnding(false);
+  }, [isUnderEdit]);
 
   if (!editedByLabel) {
     return null;

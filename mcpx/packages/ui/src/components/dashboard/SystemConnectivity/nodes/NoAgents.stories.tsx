@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import NoAgents from "./NoAgents";
-import { withSocketStore } from "@/stories/decorators";
+import { withMcpxStore } from "@/stories/decorators";
 import { MemoryRouter } from "react-router-dom";
 
 const meta = {
   title: "Dashboard/Diagram/NoAgents",
   component: NoAgents,
   decorators: [
-    withSocketStore(),
+    withMcpxStore(),
     (Story) => (
       <MemoryRouter>
         <div style={{ width: 300, padding: 24 }}>

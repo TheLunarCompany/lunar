@@ -8,8 +8,7 @@ import {
   setTargetServerActive,
 } from "./mcp-server";
 
-// These writes moved off the /ws-ui socket to REST (RND-809); guard that each
-// path routes through apiClient and never touches the socket.
+// Guards that each write goes through apiClient.
 describe("mcp-server data layer", () => {
   beforeEach(() => {
     vi.restoreAllMocks();

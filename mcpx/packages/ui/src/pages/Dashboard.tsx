@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useIsEditingSpaceOnBehalf } from "@/data/identity";
 
 import { routes } from "@/routes";
-import { useDashboardStore, useModalsStore, useSocketStore } from "@/store";
+import { useDashboardStore, useModalsStore, useMcpxStore } from "@/store";
 import { Agent, McpServer } from "@/types";
 import { ACTIVE_REQUEST_DURATION_MS, isActive } from "@/utils";
 import { serversEqual } from "@/utils/server-comparison";
@@ -18,7 +18,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 // TODO: Split this component into smaller pieces for better maintainability
 export default function Dashboard() {
   // Use separate selectors to get stable references - Zustand will only re-render when these specific values change
-  const configurationData = useSocketStore((s) => s.systemState);
+  const configurationData = useMcpxStore((s) => s.systemState);
 
   // Use individual selectors to prevent re-renders from object creation
   const closeEditServerModal = useModalsStore((s) => s.closeEditServerModal);

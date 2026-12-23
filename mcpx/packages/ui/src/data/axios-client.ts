@@ -2,7 +2,7 @@ import axios from "axios";
 import { getMcpxServerURL } from "../config/api-config";
 import { isEnterpriseEnabled } from "@/config/runtime-config";
 
-const API_SERVER_URL = getMcpxServerURL("http");
+const API_SERVER_URL = getMcpxServerURL();
 
 export const axiosClient = axios.create({
   baseURL: API_SERVER_URL,

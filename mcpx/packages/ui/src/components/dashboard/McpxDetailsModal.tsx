@@ -29,7 +29,7 @@ import { Hexagon, Eraser } from "lucide-react";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { toast, useToast } from "@/components/ui/use-toast";
 import { useResetSetup, useSaveSetup } from "@/data/saved-setups";
 import { useSetTargetServerActive } from "@/data/mcp-server";
@@ -84,7 +84,7 @@ export const McpxDetailsModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const { systemState } = useSocketStore((s) => ({
+  const { systemState } = useMcpxStore((s) => ({
     systemState: s.systemState,
   }));
 
@@ -127,7 +127,7 @@ export const McpxDetailsModal = ({
     );
   }, [serversList, searchQuery]);
 
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
   const { mutateAsync: setTargetServerActiveAsync } =

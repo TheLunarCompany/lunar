@@ -47,7 +47,7 @@ export const ClaudeDesktopInstructions: React.FC = () => {
 };
 
 export const ClaudeCodeInstructions: React.FC = () => {
-  const mcpxUrl = getMcpxServerURL("http");
+  const mcpxUrl = getMcpxServerURL();
   const [copied, setCopied] = useState(false);
   const commandText = `claude mcp add --transport http mcpx ${mcpxUrl}/mcp --scope user`;
 

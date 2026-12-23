@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { useDomainIcon } from "@/hooks/useDomainIcon";
-import { useAccessControlsStore, useSocketStore } from "@/store";
+import { useAccessControlsStore, useMcpxStore } from "@/store";
 
 export const DomainBadge = ({
   domain,
@@ -9,7 +9,7 @@ export const DomainBadge = ({
   domain: string;
   groupId: string;
 }) => {
-  const { systemState, appConfig } = useSocketStore((s) => ({
+  const { systemState, appConfig } = useMcpxStore((s) => ({
     systemState: s.systemState,
     appConfig: s.appConfig,
   }));

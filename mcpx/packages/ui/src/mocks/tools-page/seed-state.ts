@@ -1,5 +1,5 @@
 import type { AppConfig, SystemState } from "@mcpx/shared-model";
-import { socketStore } from "@/store/socket";
+import { mcpxStore } from "@/store/mcpx";
 import { toolsStore } from "@/store/tools";
 
 const date = (value: string): Date => new Date(value);
@@ -1390,9 +1390,7 @@ function withOngoingToolCall(systemState: SystemState): SystemState {
 }
 
 export function seedToolsPageMockState(): void {
-  window.__MCPX_TEST_MODE__ = true;
-
-  socketStore.setState({
+  mcpxStore.setState({
     activeCallCount: 1,
     appConfig: mockAppConfig,
     connectError: false,
@@ -1507,9 +1505,8 @@ export function seedToolsPageMockState(): void {
       version: 1,
       lastModified: new Date(),
     },
-    socket: null,
     systemState: withOngoingToolCall(mockSystemState),
   });
 
-  toolsStore.getState().init(socketStore.getState());
+  toolsStore.getState().init(mcpxStore.getState());
 }

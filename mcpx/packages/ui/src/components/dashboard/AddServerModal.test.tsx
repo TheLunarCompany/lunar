@@ -140,7 +140,7 @@ vi.mock("@/components/ui/use-toast", () => ({
 }));
 
 vi.mock("@/store", () => ({
-  useSocketStore: (
+  useMcpxStore: (
     selector: (state: {
       systemState: { targetServers: [] };
       appConfig: Record<string, never>;

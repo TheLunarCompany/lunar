@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import AgentNodeRenderer from "./AgentNodeRenderer";
 import { ReactFlow, ReactFlowProvider } from "@xyflow/react";
-import { withSocketStore } from "@/stories/decorators";
+import { withMcpxStore } from "@/stories/decorators";
 import { createMockAgent } from "@/stories/mocks/data";
 import type { Agent } from "@/types";
 import "@xyflow/react/dist/style.css";
@@ -20,7 +20,7 @@ function makeAgentNode(id: string, agent: Agent) {
 const meta: Meta = {
   title: "Dashboard/Diagram/AgentNodeRenderer",
   decorators: [
-    withSocketStore(),
+    withMcpxStore(),
     (Story) => (
       <ReactFlowProvider>
         <Story />

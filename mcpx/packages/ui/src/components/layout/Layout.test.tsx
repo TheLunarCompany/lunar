@@ -8,7 +8,7 @@ import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import { Layout } from "./Layout";
 
 const harness = vi.hoisted(() => ({
-  socket: {
+  mcpx: {
     activeCallCount: 0,
     connectError: false,
     connectionRejectedHubRequired: false,
@@ -25,7 +25,6 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("@/data/identity", () => ({
   useIdentity: () => ({ data: undefined }),
-  useIdentityLiveSync: () => {},
   getSpaceEditedByLabel: () => undefined,
   getSpaceKind: () => undefined,
   getSpaceKindLabel: () => "space",
@@ -66,13 +65,13 @@ vi.mock("@/store", () => ({
       isServerDetailsModalOpen: false,
       selectedServerName: null,
     }),
-  useSocketStore: (selector: (state: typeof harness.socket) => unknown) =>
-    selector(harness.socket),
+  useMcpxStore: (selector: (state: typeof harness.mcpx) => unknown) =>
+    selector(harness.mcpx),
 }));
 
 describe("Layout", () => {
   beforeEach(() => {
-    Object.assign(harness.socket, {
+    Object.assign(harness.mcpx, {
       activeCallCount: 0,
       connectError: false,
       connectionRejectedHubRequired: false,
@@ -103,9 +102,9 @@ describe("Layout", () => {
     expect(screen.getByTestId("layout-shell")).toHaveClass("bg-mcpx-page");
   });
 
-  it("shows initializing while a ready instance waits for the socket", () => {
-    harness.socket.isConnected = false;
-    harness.socket.isPending = false;
+  it("shows initializing while a ready instance waits for the first poll", () => {
+    harness.mcpx.isConnected = false;
+    harness.mcpx.isPending = false;
 
     renderLayout({ type: "ready" });
 
@@ -120,7 +119,7 @@ describe("Layout", () => {
     [0, "Idle"],
     [2, "Working"],
   ] as const)("shows activity count %s as %s", (activeCallCount, status) => {
-    harness.socket.activeCallCount = activeCallCount;
+    harness.mcpx.activeCallCount = activeCallCount;
 
     renderLayout({ type: "ready" });
 
@@ -138,7 +137,7 @@ describe("Layout", () => {
   });
 
   it("shows a higher-priority lifecycle state instead of a stale configuration error", () => {
-    harness.socket.systemState = {
+    harness.mcpx.systemState = {
       connectedClients: [],
       configError: "Stale configuration error",
     };

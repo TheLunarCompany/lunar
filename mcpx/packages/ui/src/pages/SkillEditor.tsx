@@ -33,7 +33,7 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 
 export default function SkillEditor() {
   const { id } = useParams();
@@ -50,7 +50,7 @@ export default function SkillEditor() {
   const catalogServersQuery = useGetMCPServers();
   const createSkill = useCreateSkill();
   const updateSkillDetails = useUpdateSkillDetails();
-  const { appConfig, systemState } = useSocketStore((state) => ({
+  const { appConfig, systemState } = useMcpxStore((state) => ({
     appConfig: state.appConfig,
     systemState: state.systemState,
   }));

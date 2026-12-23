@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Skills from "./Skills";
 import { useGetMCPServers } from "@/data/catalog-servers";
 import { useDeleteSkill, useEnabledSkills, useSkills } from "@/data/skills";
-import { socketStore } from "@/store";
+import { mcpxStore } from "@/store";
 
 vi.mock("@/data/skills", () => ({
   useSkills: vi.fn(),
@@ -142,7 +142,7 @@ function renderPage() {
 describe("Skills page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    socketStore.setState({ systemState: null });
+    mcpxStore.setState({ systemState: null });
     vi.mocked(useDeleteSkill).mockReturnValue({
       mutateAsync: vi.fn(),
       isPending: false,
@@ -254,7 +254,7 @@ describe("Skills page", () => {
 
   it("filters by multiple agents with OR semantics and servers with AND semantics", async () => {
     const user = userEvent.setup();
-    socketStore.setState({ systemState: filterSystemState as never });
+    mcpxStore.setState({ systemState: filterSystemState as never });
     vi.mocked(useSkills).mockReturnValue({
       data: filterableSkills,
       isLoading: false,

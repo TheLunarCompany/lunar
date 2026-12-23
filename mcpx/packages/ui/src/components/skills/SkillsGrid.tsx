@@ -13,7 +13,7 @@ import {
   matchesSkillFilter,
 } from "@/mapping/skills";
 import { routes } from "@/routes";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { ListFilter, Plus, ServerIcon, X } from "lucide-react";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
 import { useMemo } from "react";
@@ -67,7 +67,7 @@ export function SkillsGrid() {
   const enabledSkills = useEnabledSkills();
   const catalogServers = useGetMCPServers();
   const deleteSkill = useDeleteSkill();
-  const systemState = useSocketStore((s) => s.systemState);
+  const systemState = useMcpxStore((s) => s.systemState);
 
   const [query, setQuery] = useQueryState("q", { defaultValue: "" });
   const [sortValue, setSortValue] = useQueryState("sort", {

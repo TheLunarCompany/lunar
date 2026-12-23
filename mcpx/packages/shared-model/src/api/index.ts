@@ -1,4 +1,3 @@
-export * from "./ws-messages.js";
 export * from "./request-schemas.js";
 export * from "./config-request-schemas.js";
 export * from "./system-state.js";
@@ -8,3 +7,4 @@ export * from "./saved-setups.js";
 export * from "./admin-schemas.js";
 export * from "./audit-log.js";
 export * from "./skill.js";
+export * from "./hub-connection.js";

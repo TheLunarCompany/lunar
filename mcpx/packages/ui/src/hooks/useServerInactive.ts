@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useSocketStore } from "@/store";
+import { useMcpxStore } from "@/store";
 import { type AppConfig } from "@mcpx/shared-model";
 
 /**
@@ -48,7 +48,7 @@ export const isServerInactive = (
  * @returns boolean - true if the server is inactive, false otherwise
  */
 export const useServerInactive = (serverName: string): boolean => {
-  const { appConfig } = useSocketStore((s) => ({
+  const { appConfig } = useMcpxStore((s) => ({
     appConfig: s.appConfig,
   }));
 

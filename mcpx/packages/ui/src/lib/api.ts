@@ -25,6 +25,8 @@ import type {
   EnabledSkills,
   ScopeSubject,
   FeatureEnabledResponse,
+  SerializedAppConfig,
+  SystemState,
 } from "@mcpx/shared-model";
 import {
   singleToolGroupSchema,
@@ -44,6 +46,7 @@ import {
   skillSchema,
   enabledSkillsResponseSchema,
   skillsFeatureEnabledSchema,
+  hubNotConnectedResponseSchema,
 } from "@mcpx/shared-model";
 import z from "zod/v4";
 import { getAdminWebserverURL, getMcpxServerURL } from "@/config/api-config";
@@ -56,6 +59,7 @@ import {
   CatalogMCPServerConfigByNameItem,
   CatalogMCPServerConfigByNameList,
 } from "@mcpx/toolkit-ui/src/utils/server-helpers";
+import { notifyApiWrite } from "./api-writes";
 
 type SkillDetailsDraft = Omit<SkillInput, "capabilityGroup">;
 
@@ -69,6 +73,15 @@ export class ApiError extends Error {
     this.status = status;
     this.responseData = responseData;
   }
+}
+
+// The router also answers 503 while an instance starts, so the body decides.
+export function isHubNotConnectedError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 503 &&
+    hubNotConnectedResponseSchema.safeParse(error.responseData).success
+  );
 }
 
 const apiErrorResponseSchema = z.object({
@@ -113,12 +126,18 @@ class ApiClient {
   }
 
   private get baseUrl(): string {
-    return this.getBaseUrl() || getMcpxServerURL("http");
+    return this.getBaseUrl() || getMcpxServerURL();
   }
 
-  private async request<T>(endpoint: string, schema: z.ZodType<T>): Promise<T> {
+  private async request<T>(params: {
+    endpoint: string;
+    schema: z.ZodType<T>;
+    cache?: RequestCache;
+  }): Promise<T> {
+    const { endpoint, schema, cache } = params;
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       credentials: "include",
+      cache,
     });
 
     if (!response.ok) {
@@ -137,19 +156,34 @@ class ApiClient {
     return result.data;
   }
 
+  private async write(params: {
+    url: string;
+    init: RequestInit;
+  }): Promise<Response> {
+    const response = await fetch(params.url, params.init);
+    // Callers treat a 404 on delete as success: the item is already gone.
+    const alreadyDeleted =
+      params.init.method === "DELETE" && response.status === 404;
+    if (response.ok || alreadyDeleted) notifyApiWrite();
+    return response;
+  }
+
   private async requestWithBody<T>(
     endpoint: string,
     method: "POST" | "PUT" | "PATCH",
     body: unknown,
     schema: z.ZodType<T>,
   ): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
+    const response = await this.write({
+      url: `${this.baseUrl}${endpoint}`,
+      init: {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(body),
       },
-      credentials: "include",
-      body: JSON.stringify(body),
     });
 
     if (!response.ok) {
@@ -169,13 +203,32 @@ class ApiClient {
     return result.data;
   }
 
+  // ==================== POLLED STATE ====================
+
+  // No schema check: the payloads are passed through as the server sends them.
+  async getSystemState(): Promise<SystemState> {
+    return this.request({
+      endpoint: "/system-state",
+      schema: z.custom<SystemState>(),
+      cache: "no-cache",
+    });
+  }
+
+  async getAppConfig(): Promise<SerializedAppConfig> {
+    return this.request({
+      endpoint: "/app-config",
+      schema: z.custom<SerializedAppConfig>(),
+      cache: "no-cache",
+    });
+  }
+
   // ==================== CATALOG SERVERS ====================
 
   async getCatalogServers(): Promise<CatalogMCPServerConfigByNameList> {
-    const catalogServers = await this.request(
-      "/catalog/mcp-servers",
-      catalogMCPServerListSchema,
-    );
+    const catalogServers = await this.request({
+      endpoint: "/catalog/mcp-servers",
+      schema: catalogMCPServerListSchema,
+    });
     return catalogServers.map(addNameToCatalogMcpServerConfig);
   }
 
@@ -229,10 +282,10 @@ class ApiClient {
   }
 
   async deleteTargetServer(name: string): Promise<MessageResponse> {
-    const response = await fetch(
-      `${this.baseUrl}/target-server/${encodeURIComponent(name)}`,
-      { method: "DELETE", credentials: "include" },
-    );
+    const response = await this.write({
+      url: `${this.baseUrl}/target-server/${encodeURIComponent(name)}`,
+      init: { method: "DELETE", credentials: "include" },
+    });
 
     if (!response.ok) {
       // 404 on delete is fine — server already gone.
@@ -257,14 +310,17 @@ class ApiClient {
   // ==================== TOOL GROUPS ====================
 
   async getToolGroups(): Promise<ToolGroup[]> {
-    return this.request("/config/tool-groups", z.array(singleToolGroupSchema));
+    return this.request({
+      endpoint: "/config/tool-groups",
+      schema: z.array(singleToolGroupSchema),
+    });
   }
 
   async getToolGroup(name: string): Promise<ToolGroup> {
-    return this.request(
-      `/config/tool-groups/${encodeURIComponent(name)}`,
-      singleToolGroupSchema,
-    );
+    return this.request({
+      endpoint: `/config/tool-groups/${encodeURIComponent(name)}`,
+      schema: singleToolGroupSchema,
+    });
   }
 
   async createToolGroup(toolGroup: ToolGroup): Promise<ToolGroup> {
@@ -289,13 +345,13 @@ class ApiClient {
   }
 
   async deleteToolGroup(name: string): Promise<void> {
-    const response = await fetch(
-      `${this.baseUrl}/config/tool-groups/${encodeURIComponent(name)}`,
-      {
+    const response = await this.write({
+      url: `${this.baseUrl}/config/tool-groups/${encodeURIComponent(name)}`,
+      init: {
         method: "DELETE",
         credentials: "include",
       },
-    );
+    });
 
     if (!response.ok) {
       // If group not found (404), that's okay - it's already deleted
@@ -311,7 +367,10 @@ class ApiClient {
   // ==================== TOOL EXTENSIONS ====================
 
   async getToolExtensions(): Promise<ToolExtensions> {
-    return this.request("/config/tool-extensions", toolExtensionsSchema);
+    return this.request({
+      endpoint: "/config/tool-extensions",
+      schema: toolExtensionsSchema,
+    });
   }
 
   async getToolExtension(
@@ -319,10 +378,10 @@ class ApiClient {
     originalToolName: string,
     customToolName: string,
   ): Promise<ToolExtension> {
-    return this.request(
-      `/config/tool-extensions/${encodeURIComponent(serverName)}/${encodeURIComponent(originalToolName)}/${encodeURIComponent(customToolName)}`,
-      toolExtensionSchema,
-    );
+    return this.request({
+      endpoint: `/config/tool-extensions/${encodeURIComponent(serverName)}/${encodeURIComponent(originalToolName)}/${encodeURIComponent(customToolName)}`,
+      schema: toolExtensionSchema,
+    });
   }
 
   async createToolExtension(
@@ -357,13 +416,13 @@ class ApiClient {
     originalToolName: string,
     customToolName: string,
   ): Promise<void> {
-    const response = await fetch(
-      `${this.baseUrl}/config/tool-extensions/${encodeURIComponent(serverName)}/${encodeURIComponent(originalToolName)}/${encodeURIComponent(customToolName)}`,
-      {
+    const response = await this.write({
+      url: `${this.baseUrl}/config/tool-extensions/${encodeURIComponent(serverName)}/${encodeURIComponent(originalToolName)}/${encodeURIComponent(customToolName)}`,
+      init: {
         method: "DELETE",
         credentials: "include",
       },
-    );
+    });
 
     if (!response.ok) {
       // If tool extension not found (404), that's okay - it's already deleted
@@ -379,11 +438,17 @@ class ApiClient {
   // ==================== PERMISSIONS ====================
 
   async getPermissions(): Promise<Permissions> {
-    return this.request("/config/permissions", permissionsSchema);
+    return this.request({
+      endpoint: "/config/permissions",
+      schema: permissionsSchema,
+    });
   }
 
   async getDefaultPermission(): Promise<ConsumerConfig> {
-    return this.request("/config/permissions/default", consumerConfigSchema);
+    return this.request({
+      endpoint: "/config/permissions/default",
+      schema: consumerConfigSchema,
+    });
   }
 
   async updateDefaultPermission(
@@ -452,10 +517,10 @@ class ApiClient {
   async getTargetServerAttributes(): Promise<
     Record<string, { inactive: boolean }>
   > {
-    return this.request(
-      "/config/target-servers/attributes",
-      targetServerAttributesSchema,
-    );
+    return this.request({
+      endpoint: "/config/target-servers/attributes",
+      schema: targetServerAttributesSchema,
+    });
   }
 
   async activateTargetServer(name: string): Promise<{ message: string }> {
@@ -479,7 +544,10 @@ class ApiClient {
   // ==================== SAVED SETUPS ====================
 
   async getSavedSetups(): Promise<ListSavedSetupsResponse> {
-    return this.request("/saved-setups", listSavedSetupsResponseSchema);
+    return this.request({
+      endpoint: "/saved-setups",
+      schema: listSavedSetupsResponseSchema,
+    });
   }
 
   async saveSetup(props: { description: string }): Promise<SaveSetupResponse> {
@@ -494,9 +562,12 @@ class ApiClient {
 
   async deleteSavedSetup(props: { id: string }): Promise<MessageResponse> {
     const { id } = props;
-    const response = await fetch(`${this.baseUrl}/saved-setups/${id}`, {
-      method: "DELETE",
-      credentials: "include",
+    const response = await this.write({
+      url: `${this.baseUrl}/saved-setups/${id}`,
+      init: {
+        method: "DELETE",
+        credentials: "include",
+      },
     });
 
     if (!response.ok) {
@@ -548,11 +619,18 @@ class ApiClient {
   // ==================== IDENTITY & ADMIN ====================
 
   async getIdentity(): Promise<GetIdentityResponse> {
-    return this.request("/identity", getIdentityResponseSchema);
+    return this.request({
+      endpoint: "/identity",
+      schema: getIdentityResponseSchema,
+      cache: "no-cache",
+    });
   }
 
   async getStrictness(): Promise<StrictnessResponse> {
-    return this.request("/admin/strictness", strictnessResponseSchema);
+    return this.request({
+      endpoint: "/admin/strictness",
+      schema: strictnessResponseSchema,
+    });
   }
 
   async setStrictnessOverride(override: boolean): Promise<StrictnessResponse> {
@@ -567,7 +645,10 @@ class ApiClient {
   // ==================== SECRETS ====================
 
   async getSecrets(): Promise<SecretKeys> {
-    return this.request("/catalog/secrets", secretKeysSchema);
+    return this.request({
+      endpoint: "/catalog/secrets",
+      schema: secretKeysSchema,
+    });
   }
 
   // Private polymorphic core for permission entries — `consumers` and `clientNames`
@@ -576,20 +657,20 @@ class ApiClient {
   private getPermissionEntries(
     scope: PermissionScope,
   ): Promise<Record<string, ConsumerConfig>> {
-    return this.request(
-      `/config/permissions/${scope}`,
-      z.record(z.string(), consumerConfigSchema),
-    );
+    return this.request({
+      endpoint: `/config/permissions/${scope}`,
+      schema: z.record(z.string(), consumerConfigSchema),
+    });
   }
 
   private getPermissionEntry(
     scope: PermissionScope,
     name: string,
   ): Promise<ConsumerConfig> {
-    return this.request(
-      `/config/permissions/${scope}/${encodeURIComponent(name)}`,
-      consumerConfigSchema,
-    );
+    return this.request({
+      endpoint: `/config/permissions/${scope}/${encodeURIComponent(name)}`,
+      schema: consumerConfigSchema,
+    });
   }
 
   private createPermissionEntry(
@@ -621,10 +702,10 @@ class ApiClient {
     scope: PermissionScope,
     name: string,
   ): Promise<void> {
-    const response = await fetch(
-      `${this.baseUrl}/config/permissions/${scope}/${encodeURIComponent(name)}`,
-      { method: "DELETE", credentials: "include" },
-    );
+    const response = await this.write({
+      url: `${this.baseUrl}/config/permissions/${scope}/${encodeURIComponent(name)}`,
+      init: { method: "DELETE", credentials: "include" },
+    });
     if (!response.ok) {
       // 404 on delete is fine — entry already gone.
       if (response.status === 404) return;
@@ -642,10 +723,10 @@ class ApiClient {
     if (filter.limit !== undefined)
       params.append("limit", String(filter.limit));
     const qs = params.toString();
-    const { events } = await this.request(
-      `/audit-logs${qs ? `?${qs}` : ""}`,
-      auditLogsResponseSchema,
-    );
+    const { events } = await this.request({
+      endpoint: `/audit-logs${qs ? `?${qs}` : ""}`,
+      schema: auditLogsResponseSchema,
+    });
     return events;
   }
 
@@ -655,18 +736,24 @@ class ApiClient {
 
   // TODO: remove in RND-988
   async getSkillsFeatureEnabled(): Promise<FeatureEnabledResponse> {
-    return this.request("/skills/feature-enabled", skillsFeatureEnabledSchema);
+    return this.request({
+      endpoint: "/skills/feature-enabled",
+      schema: skillsFeatureEnabledSchema,
+    });
   }
   async getSkills(): Promise<Skill[]> {
-    const { mine } = await this.request(
-      "/skills",
-      apiSkillCatalogResponseSchema,
-    );
+    const { mine } = await this.request({
+      endpoint: "/skills",
+      schema: apiSkillCatalogResponseSchema,
+    });
     return mine;
   }
 
   async getSkill(id: string): Promise<Skill> {
-    return this.request(`/skills/${encodeURIComponent(id)}`, apiSkillSchema);
+    return this.request({
+      endpoint: `/skills/${encodeURIComponent(id)}`,
+      schema: apiSkillSchema,
+    });
   }
 
   async createSkill(draft: SkillInput): Promise<Skill> {
@@ -698,13 +785,13 @@ class ApiClient {
   }
 
   async deleteSkill(id: string): Promise<void> {
-    const response = await fetch(
-      `${this.baseUrl}/skills/${encodeURIComponent(id)}`,
-      {
+    const response = await this.write({
+      url: `${this.baseUrl}/skills/${encodeURIComponent(id)}`,
+      init: {
         method: "DELETE",
         credentials: "include",
       },
-    );
+    });
 
     if (!response.ok) {
       throw await getApiError(response);
@@ -712,10 +799,10 @@ class ApiClient {
   }
 
   async getEnabledSkills(): Promise<EnabledSkills[]> {
-    const { enabled } = await this.request(
-      "/skills/enabled",
-      enabledSkillsResponseSchema,
-    );
+    const { enabled } = await this.request({
+      endpoint: "/skills/enabled",
+      schema: enabledSkillsResponseSchema,
+    });
     return enabled;
   }
 
@@ -733,10 +820,10 @@ class ApiClient {
     method: "PUT" | "DELETE",
   ): Promise<void> {
     const pathSegments = ["skills", id, "enabled", subject.kind, subject.value];
-    const response = await fetch(
-      `${this.baseUrl}/${pathSegments.map(encodeURIComponent).join("/")}`,
-      { method, credentials: "include" },
-    );
+    const response = await this.write({
+      url: `${this.baseUrl}/${pathSegments.map(encodeURIComponent).join("/")}`,
+      init: { method, credentials: "include" },
+    });
 
     if (!response.ok) {
       throw await getApiError(response);
@@ -754,7 +841,7 @@ export interface AuditLogFilter {
 type PermissionScope = "consumers" | "clientNames";
 
 // Initialize with getMcpxServerURL as fallback
-export const apiClient = new ApiClient(() => getMcpxServerURL("http"));
+export const apiClient = new ApiClient(() => getMcpxServerURL());
 
 // Ends the OBO edit on this space. Targets the admin webserver (not mcpx-server)
 // and rides the admin's session cookie. Throws if the webserver URL is unset.
@@ -770,6 +857,7 @@ export async function finishObo(): Promise<void> {
   if (!response.ok) {
     throw await getApiError(response);
   }
+  notifyApiWrite();
 }
 
 // Helper transform function:

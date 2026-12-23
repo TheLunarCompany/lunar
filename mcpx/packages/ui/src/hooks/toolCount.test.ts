@@ -66,7 +66,7 @@ vi.mock("@/data/skills", () => ({
 vi.mock("@/store", () => ({
   useAccessControlsStore: (selector: (value: typeof hookState) => unknown) =>
     selector(hookState),
-  useSocketStore: (
+  useMcpxStore: (
     selector: (value: {
       appConfig: typeof hookState.appConfig;
       systemState: typeof hookState.systemState;

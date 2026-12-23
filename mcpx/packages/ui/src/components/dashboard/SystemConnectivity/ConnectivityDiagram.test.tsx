@@ -100,7 +100,7 @@ const modalsState = {
   selectedMcpxData: null,
 };
 
-const socketState = {
+const mcpxState = {
   appConfig: null,
 };
 
@@ -109,8 +109,8 @@ vi.mock("@/store", () => ({
     selector(dashboardState),
   useModalsStore: (selector: (state: typeof modalsState) => unknown) =>
     selector(modalsState),
-  useSocketStore: (selector: (state: typeof socketState) => unknown) =>
-    selector(socketState),
+  useMcpxStore: (selector: (state: typeof mcpxState) => unknown) =>
+    selector(mcpxState),
 }));
 
 function renderDiagram(isEditingSpaceOnBehalf: boolean) {

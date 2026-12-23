@@ -17,7 +17,7 @@ vi.mock("@/data/catalog-servers", () => ({
   useGetMCPServers: vi.fn(),
 }));
 vi.mock("@/store", () => ({
-  useSocketStore: (
+  useMcpxStore: (
     selector: (state: {
       systemState: {
         targetServers: Array<{
