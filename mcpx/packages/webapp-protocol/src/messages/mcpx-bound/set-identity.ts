@@ -20,6 +20,7 @@ const spaceKindSchema = z.enum([
 
 const spaceIdentitySchema = z.object({
   entityType: z.literal("space"),
+  tenantId: z.uuidv7(),
   spaceKind: spaceKindSchema.optional(),
   spaceName: z.string().optional(),
   editedBy: oboEditorSchema.optional(),
@@ -27,6 +28,7 @@ const spaceIdentitySchema = z.object({
 
 const userIdentitySchema = z.object({
   entityType: z.literal("user"),
+  tenantId: z.uuidv7(),
   role: userRoleSchema,
   displayName: z.string().optional(),
   editingOnBehalfOf: oboEditingTargetSchema.optional(),

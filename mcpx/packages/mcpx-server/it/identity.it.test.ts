@@ -1,3 +1,4 @@
+import { wrapInEnvelope } from "@mcpx/webapp-protocol/messages";
 import { getTestHarness, MCPX_BASE_URL, TestHarness } from "./utils.js";
 
 describe("GET /identity when ENABLE_STRICT_PERMISSIONS=true ", () => {
@@ -48,6 +49,23 @@ describe("GET /identity when ENABLE_STRICT_PERMISSIONS=true ", () => {
     expect(body.identity).toEqual({
       mode: "enterprise",
       entity: { entityType: "space" },
+    });
+  });
+
+  it("should refuse an identity with no tenant and keep the one it has", async () => {
+    harness.emitIdentity({ entityType: "user", role: "admin" });
+
+    const acks = await harness.mockHubServer.emitWithAck(
+      "set-identity",
+      wrapInEnvelope({ payload: { entityType: "user", role: "member" } }),
+    );
+
+    expect(acks).toEqual([{ ok: false }]);
+    const response = await fetch(`${MCPX_BASE_URL}/identity`);
+    const body = await response.json();
+    expect(body.identity).toEqual({
+      mode: "enterprise",
+      entity: { entityType: "user", role: "admin" },
     });
   });
 });

@@ -111,7 +111,7 @@ class StubCatalogManager implements CatalogManagerI {
 }
 
 class StubIdentityService implements IdentityServiceI {
-  getIdentity() {
+  getEffectiveIdentity() {
     return {
       mode: "enterprise" as const,
       entity: { entityType: "user" as const, role: "member" as const },

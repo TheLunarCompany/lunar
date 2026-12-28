@@ -8,11 +8,12 @@ import { CatalogItemWire } from "@mcpx/webapp-protocol/messages";
 import {
   ClientCredentialsOauthProvider,
   EnvRequirements,
+  Identity,
 } from "@mcpx/shared-model";
 import { EnvVarManager } from "./env-var-manager.js";
 import {
+  IdentityService,
   IdentityServiceI,
-  Identity,
   isSpace,
   isAdmin,
 } from "./identity-service.js";
@@ -20,7 +21,7 @@ import { v7 as uuidv7 } from "uuid";
 
 function createStubIdentityService(identity: Identity): IdentityServiceI {
   return {
-    getIdentity: () => identity,
+    getEffectiveIdentity: () => identity,
     setIdentity: () => {},
     isSpace: () => isSpace(identity),
     isAdmin: () => isAdmin(identity),
@@ -205,6 +206,14 @@ describe("CatalogManager", () => {
         manager.setCatalog(makeCatalog(createCatalogItem("slack")));
         expect(manager.isServerApproved("unknown")).toBe(false);
       });
+    });
+
+    it("starts empty and rejects every server until the hub sends the identity", () => {
+      const manager = createCatalogManager(
+        new IdentityService(noOpLogger, { isEnterprise: true }),
+      );
+      expect(manager.getCatalog()).toEqual([]);
+      expect(manager.isServerApproved("slack")).toBe(false);
     });
 
     // Undefined covers a space identity whose optional spaceKind was omitted.

@@ -45,6 +45,8 @@ export type SetMcpxBehaviorPayload = z.input<
   typeof mcpxBoundPayloads.setMcpxBehavior
 >;
 
+export const MOCK_TENANT_ID = "019a3f00-0000-7000-8000-000000000001";
+
 export interface MockHubServerOptions {
   port: number;
   logger: Logger;
@@ -104,6 +106,7 @@ export class MockHubServer {
     // Default to member user if not specified
     this.identityPayload = identityPayload ?? {
       entityType: "user",
+      tenantId: MOCK_TENANT_ID,
       role: "member",
     };
     this.logger = logger.child({ component: "MockHubServer" });
@@ -272,6 +275,11 @@ export class MockHubServer {
     }
     socket.emit(event, data);
     this.logger.info(`Emitted event '${event}' to client`, { socketId });
+  }
+
+  /** Emits to every connected client and resolves with their acks. */
+  async emitWithAck(event: string, data: unknown): Promise<unknown[]> {
+    return this.io.timeout(3000).emitWithAck(event, data);
   }
 
   onConnect(listener: (socketId: string) => void): void {

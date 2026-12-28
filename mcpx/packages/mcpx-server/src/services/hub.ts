@@ -767,6 +767,7 @@ export class HubService {
           }
           const message = parseResult.data.payload;
           this.logger.info("Received set-identity message from Hub", {
+            tenantId: message.tenantId,
             entityType: message.entityType,
             role: message.entityType === "user" ? message.role : undefined,
           });

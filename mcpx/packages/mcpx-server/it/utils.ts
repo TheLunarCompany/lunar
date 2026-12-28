@@ -38,6 +38,7 @@ import {
   TESTKIT_SERVER_ECHO,
 } from "../src/testkit/root.js";
 import {
+  MOCK_TENANT_ID,
   MockHubServer,
   SetCatalogPayload,
   SetMcpxBehaviorPayload,
@@ -176,6 +177,9 @@ export function catalogItemsToPayload(
   };
 }
 
+// Distributes over the user/space union, which a plain Omit would flatten.
+type WithoutTenantId<T> = T extends unknown ? Omit<T, "tenantId"> : never;
+
 export class TestHarness {
   public clientConnectError?: Error | undefined;
   private loggers: TelemetryLogger[] = [];
@@ -201,8 +205,10 @@ export class TestHarness {
   }
 
   /** Emit identity to connected mcpx-server (strictness is derived from identity) */
-  emitIdentity(identity: SetIdentityPayload): void {
-    const envelope = wrapInEnvelope({ payload: identity });
+  emitIdentity(identity: WithoutTenantId<SetIdentityPayload>): void {
+    const envelope = wrapInEnvelope({
+      payload: { ...identity, tenantId: MOCK_TENANT_ID },
+    });
     const socketId = this.mockHubServer.getConnectedClients()[0];
     this.mockHubServer.emitToClient(socketId!, "set-identity", envelope);
   }

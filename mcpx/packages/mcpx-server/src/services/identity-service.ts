@@ -17,41 +17,42 @@ export interface EnterpriseIdentity {
 export type Identity = PersonalIdentity | EnterpriseIdentity;
 
 export interface IdentityServiceI {
-  getIdentity(): Identity;
+  // The most restricted user until the hub's set-identity arrives.
+  getEffectiveIdentity(): ClientIdentity;
   setIdentity(payload: SetIdentityPayload): void;
   isSpace(): boolean;
   isAdmin(): boolean;
   getDisplayName(): string | undefined;
 }
 
-// Default enterprise identity before hub sends info: user with member role (most restrictive)
-const DEFAULT_ENTERPRISE_ENTITY: SetIdentityPayload = {
-  entityType: "user",
-  role: "member",
+const MOST_RESTRICTED_IDENTITY: ClientIdentity = {
+  mode: "enterprise",
+  entity: { entityType: "user", role: "member" },
 };
 
 export class IdentityService implements IdentityServiceI {
-  private identity: Identity;
+  // null until the hub's set-identity arrives.
+  private identity: Identity | null;
   private logger: Logger;
   constructor(logger: Logger, config: { isEnterprise: boolean }) {
     this.logger = logger.child({ component: "IdentityService" });
 
-    this.identity = config.isEnterprise
-      ? { mode: "enterprise", entity: DEFAULT_ENTERPRISE_ENTITY }
-      : { mode: "personal" };
+    this.identity = config.isEnterprise ? null : { mode: "personal" };
 
     this.logger.info("Identity service initialized", {
-      mode: this.identity.mode,
+      mode: config.isEnterprise ? "enterprise" : "personal",
     });
   }
 
-  getIdentity(): Identity {
-    return this.identity;
+  getEffectiveIdentity(): ClientIdentity {
+    return this.identity
+      ? toClientIdentity(this.identity)
+      : MOST_RESTRICTED_IDENTITY;
   }
 
   getDisplayName(): string | undefined {
     if (
-      this.identity.mode === "enterprise" &&
+      this.identity?.mode === "enterprise" &&
       this.identity.entity.entityType === "user"
     ) {
       return this.identity.entity.displayName;
@@ -60,34 +61,32 @@ export class IdentityService implements IdentityServiceI {
   }
 
   setIdentity(payload: SetIdentityPayload): void {
-    if (this.identity.mode === "personal") {
+    if (this.identity?.mode === "personal") {
       this.logger.warn(
         "Ignoring set-identity in personal mode - identity is fixed",
       );
       return;
     }
 
-    this.identity = {
-      mode: "enterprise",
-      entity: payload,
-    };
+    this.identity = { mode: "enterprise", entity: payload };
 
     this.logger.info("Identity updated from hub", {
+      tenantId: payload.tenantId,
       entityType: payload.entityType,
       role: payload.entityType === "user" ? payload.role : undefined,
     });
   }
 
   isSpace(): boolean {
-    return isSpace(this.identity);
+    return isSpace(this.getEffectiveIdentity());
   }
 
   isAdmin(): boolean {
-    return isAdmin(this.identity);
+    return isAdmin(this.getEffectiveIdentity());
   }
 }
 
-export function isAdmin(identity: Identity): boolean {
+export function isAdmin(identity: ClientIdentity): boolean {
   if (identity.mode === "personal") {
     return false;
   }
@@ -97,7 +96,7 @@ export function isAdmin(identity: Identity): boolean {
   return identity.entity.role === "admin";
 }
 
-export function isSpace(identity: Identity): boolean {
+export function isSpace(identity: ClientIdentity): boolean {
   if (identity.mode === "personal") {
     return false;
   }

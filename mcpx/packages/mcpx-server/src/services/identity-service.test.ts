@@ -1,31 +1,30 @@
 import { noOpLogger } from "@aigw/core/logging";
 import { SetIdentityPayload } from "@mcpx/webapp-protocol/messages";
-import { IdentityService, toClientIdentity } from "./identity-service.js";
+import {
+  Identity,
+  IdentityService,
+  toClientIdentity,
+} from "./identity-service.js";
 
-// Drives the internal Identity through the service so we never hand-build it.
-function enterpriseIdentity(payload: SetIdentityPayload) {
-  const service = new IdentityService(noOpLogger, { isEnterprise: true });
-  service.setIdentity(payload);
-  return service.getIdentity();
+const TENANT_ID = "019a3f00-0000-7000-8000-000000000001";
+
+function enterpriseIdentity(entity: SetIdentityPayload): Identity {
+  return { mode: "enterprise", entity };
 }
 
 describe("IdentityService", () => {
-  describe("#getIdentity", () => {
-    it("should return personal identity when not enterprise", () => {
-      const service = new IdentityService(noOpLogger, {
-        isEnterprise: false,
-      });
-      expect(service.getIdentity()).toEqual({ mode: "personal" });
-    });
-
-    it("should return default member identity in enterprise mode", () => {
-      const service = new IdentityService(noOpLogger, {
-        isEnterprise: true,
-      });
-      expect(service.getIdentity()).toEqual({
+  describe("#getEffectiveIdentity", () => {
+    it("should be a plain member until the hub sends the identity", () => {
+      const service = new IdentityService(noOpLogger, { isEnterprise: true });
+      expect(service.getEffectiveIdentity()).toEqual({
         mode: "enterprise",
         entity: { entityType: "user", role: "member" },
       });
+    });
+
+    it("should be personal when not enterprise", () => {
+      const service = new IdentityService(noOpLogger, { isEnterprise: false });
+      expect(service.getEffectiveIdentity()).toEqual({ mode: "personal" });
     });
   });
 
@@ -34,16 +33,24 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: false,
       });
-      service.setIdentity({ entityType: "user", role: "admin" });
-      expect(service.getIdentity()).toEqual({ mode: "personal" });
+      service.setIdentity({
+        entityType: "user",
+        tenantId: TENANT_ID,
+        role: "admin",
+      });
+      expect(service.getEffectiveIdentity()).toEqual({ mode: "personal" });
     });
 
     it("should update to admin user identity", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "user", role: "admin" });
-      expect(service.getIdentity()).toEqual({
+      service.setIdentity({
+        entityType: "user",
+        tenantId: TENANT_ID,
+        role: "admin",
+      });
+      expect(service.getEffectiveIdentity()).toEqual({
         mode: "enterprise",
         entity: { entityType: "user", role: "admin" },
       });
@@ -53,8 +60,8 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "space" });
-      expect(service.getIdentity()).toEqual({
+      service.setIdentity({ entityType: "space", tenantId: TENANT_ID });
+      expect(service.getEffectiveIdentity()).toEqual({
         mode: "enterprise",
         entity: { entityType: "space" },
       });
@@ -62,6 +69,11 @@ describe("IdentityService", () => {
   });
 
   describe("#isSpace", () => {
+    it("should return false until the hub sends the identity", () => {
+      const service = new IdentityService(noOpLogger, { isEnterprise: true });
+      expect(service.isSpace()).toBe(false);
+    });
+
     it("should return false for personal mode", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: false,
@@ -73,7 +85,7 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "space" });
+      service.setIdentity({ entityType: "space", tenantId: TENANT_ID });
       expect(service.isSpace()).toBe(true);
     });
 
@@ -81,15 +93,18 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "user", role: "admin" });
+      service.setIdentity({
+        entityType: "user",
+        tenantId: TENANT_ID,
+        role: "admin",
+      });
       expect(service.isSpace()).toBe(false);
     });
   });
 
   describe("toClientIdentity", () => {
     it("passes personal identity through unchanged", () => {
-      const service = new IdentityService(noOpLogger, { isEnterprise: false });
-      expect(toClientIdentity(service.getIdentity())).toEqual({
+      expect(toClientIdentity({ mode: "personal" })).toEqual({
         mode: "personal",
       });
     });
@@ -97,6 +112,7 @@ describe("IdentityService", () => {
     it("keeps a user's role and editingOnBehalfOf", () => {
       const identity = enterpriseIdentity({
         entityType: "user",
+        tenantId: TENANT_ID,
         role: "admin",
         displayName: "Alice",
         editingOnBehalfOf: { spaceName: "Payments" },
@@ -114,6 +130,7 @@ describe("IdentityService", () => {
     it("keeps a HOSTED_MCP_SERVER space's kind, name, and editor", () => {
       const identity = enterpriseIdentity({
         entityType: "space",
+        tenantId: TENANT_ID,
         spaceKind: "HOSTED_MCP_SERVER",
         spaceName: "My Server",
         editedBy: { adminDisplayName: "Alice", adminEmail: "alice@test.com" },
@@ -132,6 +149,7 @@ describe("IdentityService", () => {
     it("keeps an AGENT_CONNECTOR space's kind", () => {
       const identity = enterpriseIdentity({
         entityType: "space",
+        tenantId: TENANT_ID,
         spaceKind: "AGENT_CONNECTOR",
         spaceName: "My Env",
       });
@@ -143,6 +161,7 @@ describe("IdentityService", () => {
     it("keeps a SANDBOX_ANALYSIS space's kind and the admin authorizing its scan", () => {
       const identity = enterpriseIdentity({
         entityType: "space",
+        tenantId: TENANT_ID,
         spaceKind: "SANDBOX_ANALYSIS",
         spaceName: "Scan",
         editedBy: { adminDisplayName: "Alice" },
@@ -160,6 +179,11 @@ describe("IdentityService", () => {
   });
 
   describe("#isAdmin", () => {
+    it("should return false until the hub sends the identity", () => {
+      const service = new IdentityService(noOpLogger, { isEnterprise: true });
+      expect(service.isAdmin()).toBe(false);
+    });
+
     it("should return false for personal mode", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: false,
@@ -171,7 +195,11 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "user", role: "admin" });
+      service.setIdentity({
+        entityType: "user",
+        tenantId: TENANT_ID,
+        role: "admin",
+      });
       expect(service.isAdmin()).toBe(true);
     });
 
@@ -179,7 +207,11 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "user", role: "member" });
+      service.setIdentity({
+        entityType: "user",
+        tenantId: TENANT_ID,
+        role: "member",
+      });
       expect(service.isAdmin()).toBe(false);
     });
 
@@ -187,19 +219,23 @@ describe("IdentityService", () => {
       const service = new IdentityService(noOpLogger, {
         isEnterprise: true,
       });
-      service.setIdentity({ entityType: "space" });
+      service.setIdentity({ entityType: "space", tenantId: TENANT_ID });
       expect(service.isAdmin()).toBe(false);
     });
 
     describe("when permissions behaviors are disabled", () => {
-      it("should still return actual identity via getIdentity but isAdmin=true when permissions disabled", () => {
+      it("should still return actual identity via getEffectiveIdentity but isAdmin=true when permissions disabled", () => {
         const service = new IdentityService(noOpLogger, {
           isEnterprise: true,
         });
-        service.setIdentity({ entityType: "user", role: "member" });
+        service.setIdentity({
+          entityType: "user",
+          tenantId: TENANT_ID,
+          role: "member",
+        });
         expect(service.isAdmin()).toBe(false);
-        // getIdentity still shows the actual identity
-        expect(service.getIdentity()).toEqual({
+        // getEffectiveIdentity still shows the actual identity
+        expect(service.getEffectiveIdentity()).toEqual({
           mode: "enterprise",
           entity: { entityType: "user", role: "member" },
         });
@@ -209,9 +245,13 @@ describe("IdentityService", () => {
         const service = new IdentityService(noOpLogger, {
           isEnterprise: true,
         });
-        service.setIdentity({ entityType: "user", role: "admin" });
+        service.setIdentity({
+          entityType: "user",
+          tenantId: TENANT_ID,
+          role: "admin",
+        });
         expect(service.isAdmin()).toBe(true);
-        expect(service.getIdentity()).toEqual({
+        expect(service.getEffectiveIdentity()).toEqual({
           mode: "enterprise",
           entity: { entityType: "user", role: "admin" },
         });

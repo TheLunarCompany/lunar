@@ -127,7 +127,8 @@ export class CatalogManager implements CatalogManagerI {
     this.identityService = identityService;
     // In enterprise mode, catalog starts empty (Hub controls it)
     // In personal mode, use fallback defaults
-    const isEnterprise = identityService.getIdentity().mode === "enterprise";
+    const isEnterprise =
+      identityService.getEffectiveIdentity().mode === "enterprise";
     this.catalogByName = isEnterprise
       ? new Map<string, CatalogItemWire>()
       : DEFAULT_CATALOG_BY_NAME;
@@ -192,7 +193,7 @@ export class CatalogManager implements CatalogManagerI {
   }
 
   private deriveStrictnessFromIdentity(): boolean {
-    const identity = this.identityService.getIdentity();
+    const identity = this.identityService.getEffectiveIdentity();
     if (identity.mode === "personal") {
       return false;
     }
