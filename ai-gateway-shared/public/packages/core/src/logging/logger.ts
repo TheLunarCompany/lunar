@@ -50,6 +50,7 @@ export const DEFAULT_REDACT_KEYS: ReadonlySet<string> = new Set(
     "clientSecret",
     "sessionId",
     "session",
+    "credential",
     "credentials",
     "privateKey",
     "env",

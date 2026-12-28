@@ -1,5 +1,18 @@
 import { describe, it, expect } from "@jest/globals";
-import { hashObject, hashStableObject, stableStringify } from "./hashing.js";
+import {
+  hashObject,
+  hashStableObject,
+  sha256Hex,
+  stableStringify,
+} from "./hashing.js";
+
+describe("sha256Hex", () => {
+  it("returns the SHA-256 of the string itself, in hex", () => {
+    expect(sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+});
 
 describe("hashObject", () => {
   describe("primitive types", () => {

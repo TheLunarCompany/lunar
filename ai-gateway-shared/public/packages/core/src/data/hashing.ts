@@ -1,5 +1,10 @@
 import { createHash } from "crypto";
 
+/** SHA-256 of a string as is, in hex. For objects, use hashObject or hashStableObject. */
+export function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
 /**
  * Recursively normalize objects and arrays to sorted structures for deterministic hashing.
  * This ensures that objects with the same content but different key/element order
@@ -43,7 +48,7 @@ export function normalizeForHashing(obj: unknown): unknown {
 export function hashObject(obj: unknown): string {
   const normalized = normalizeForHashing(obj);
   const jsonString = JSON.stringify(normalized);
-  return createHash("sha256").update(jsonString).digest("hex");
+  return sha256Hex(jsonString);
 }
 
 /**
@@ -72,5 +77,5 @@ export function stableStringify(value: unknown): string {
  * while array order remains significant.
  */
 export function hashStableObject(obj: unknown): string {
-  return createHash("sha256").update(stableStringify(obj)).digest("hex");
+  return sha256Hex(stableStringify(obj));
 }
