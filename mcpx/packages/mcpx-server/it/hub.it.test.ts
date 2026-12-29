@@ -1,4 +1,5 @@
 import { v7 as uuidv7 } from "uuid";
+import { resetEnv } from "../src/env.js";
 import { CatalogManagerI } from "../src/services/catalog-manager.js";
 import {
   AuthStatus,
@@ -823,6 +824,44 @@ describe("HubService", () => {
       await new Promise((resolve) => setTimeout(resolve, 3000));
       expect(hubService.status.status).toBe("unauthenticated");
       expect(mockHubServer.getConnectedClients()).toHaveLength(0);
+    }, 15000);
+  });
+
+  describe("Runtime credential on connect", () => {
+    const RUNTIME_CREDENTIAL = "tenant-credential";
+
+    afterEach(() => {
+      delete process.env["MCPX_RUNTIME_CREDENTIAL"];
+      resetEnv();
+    });
+
+    it("sends the credential the pod was given", async () => {
+      process.env["MCPX_RUNTIME_CREDENTIAL"] = RUNTIME_CREDENTIAL;
+      resetEnv();
+      mockHubServer.setValidTokens([VALID_USER_ID]);
+      hubService = makeHub({ connectionTimeout: 5000 });
+
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      expect(mockHubServer.getHandshakeAuths()).toEqual([
+        expect.objectContaining({
+          setupOwnerId: VALID_USER_ID,
+          runtimeCredential: RUNTIME_CREDENTIAL,
+        }),
+      ]);
+    }, 15000);
+
+    it("sends no credential when the pod has none", async () => {
+      mockHubServer.setValidTokens([VALID_USER_ID]);
+      hubService = makeHub({ connectionTimeout: 5000 });
+
+      await hubService.connect({ setupOwnerId: VALID_USER_ID });
+      await waitForStatus(hubService, "authenticated", 5000);
+
+      const [auth] = mockHubServer.getHandshakeAuths();
+      expect(auth).toMatchObject({ setupOwnerId: VALID_USER_ID });
+      expect(auth).not.toHaveProperty("runtimeCredential");
     }, 15000);
   });
 

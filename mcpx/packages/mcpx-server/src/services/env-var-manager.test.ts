@@ -1,6 +1,8 @@
 import { noOpLogger } from "@aigw/core/logging";
 import { EnvVarManager } from "./env-var-manager.js";
 
+const RUNTIME_CREDENTIAL_ENV_VAR = "MCPX_RUNTIME_CREDENTIAL";
+
 // Per-test factory: each call returns a fresh manager plus closure-scoped
 // apply helpers that auto-bump a local timestamp counter. No shared state
 // across tests.
@@ -63,6 +65,14 @@ describe("EnvVarManager", () => {
       );
     });
 
+    it("does NOT resolve the pod's runtime credential", () => {
+      process.env[RUNTIME_CREDENTIAL_ENV_VAR] = "tenant-credential";
+      const { manager } = setupManager();
+      expect(
+        manager.resolveTargetServerEnv(RUNTIME_CREDENTIAL_ENV_VAR),
+      ).toBeUndefined();
+    });
+
     it("does NOT read from oauthCredentials (scope isolation)", () => {
       const { manager, applyOauth } = setupManager();
       applyOauth({ OAUTH_KEY: "oauth-val" });
@@ -77,6 +87,14 @@ describe("EnvVarManager", () => {
   });
 
   describe("resolveOauthCredential", () => {
+    it("does NOT resolve the pod's runtime credential", () => {
+      process.env[RUNTIME_CREDENTIAL_ENV_VAR] = "tenant-credential";
+      const { manager } = setupManager();
+      expect(
+        manager.resolveOauthCredential(RUNTIME_CREDENTIAL_ENV_VAR),
+      ).toBeUndefined();
+    });
+
     it("returns the oauthCredentials entry", () => {
       const { manager, applyOauth } = setupManager();
       applyOauth({ FOO: "from-oauth" });

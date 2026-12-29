@@ -61,11 +61,13 @@ export const DEFAULT_REDACT_KEYS: ReadonlySet<string> = new Set(
 // Catches unlisted fields like `githubToken` by default. Substrings match
 // anywhere; suffixes only at the end, so `tokenCount`/`cacheKey` stay visible.
 // Bare `key` is excluded on purpose (too noisy).
-const REDACT_KEY_SUBSTRINGS = ["password", "secret"].map(normalizeKey);
+const REDACT_KEY_SUBSTRINGS = ["password", "secret", "credential", "creds"].map(
+  normalizeKey,
+);
 const REDACT_KEY_SUFFIXES = ["token", "apikey"].map(normalizeKey);
 
 // Shared matcher: an exact key in `normalizedKeys`, or one carrying a sensitive
-// stem (password/secret substring, token/apikey suffix). Reused by the audit
+// stem (a substring like `secret`, a suffix like `token`). Reused by the audit
 // log's sanitizer so the two can't drift on what counts as a secret.
 export function isSensitiveKey(
   key: string,

@@ -242,6 +242,9 @@ describe("redactObject", () => {
       clientSecret: "shh",
       secretKey: "shh2",
       serviceApiKey: "k-1",
+      runtimeCredential: "rc-1",
+      oauthCredentials: { clientId: "id-1" },
+      dbCreds: "user:pass",
       name: "keep-me",
     };
     const result = redactObject(obj, new Set());
@@ -252,6 +255,9 @@ describe("redactObject", () => {
       clientSecret: "[REDACTED]",
       secretKey: "[REDACTED]",
       serviceApiKey: "[REDACTED]",
+      runtimeCredential: "[REDACTED]",
+      oauthCredentials: "[REDACTED]",
+      dbCreds: "[REDACTED]",
       name: "keep-me",
     });
   });

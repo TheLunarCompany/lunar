@@ -23,7 +23,7 @@ import {
 } from "../model/target-servers.js";
 import { ExtendedClientBuilder, ExtendedClientI } from "./client-extension.js";
 import { PrivateHeaders } from "@mcpx/webapp-protocol/messages";
-import { env } from "../env.js";
+import { env, ENV_VARS_HIDDEN_FROM_TARGET_SERVERS } from "../env.js";
 import {
   TargetServerEnvResolver,
   TargetServerEnvSource,
@@ -237,7 +237,9 @@ function inheritedProcessEnv(): Record<string, string> {
   return Object.fromEntries(
     // eslint-disable-next-line no-restricted-properties -- STDIO_INHERIT_PROCESS_ENV opts target servers into the whole process env, so there is no fixed key set to declare in env.ts
     Object.entries(process.env).flatMap(([key, value]): [string, string][] =>
-      value === undefined ? [] : [[key, value]],
+      value === undefined || ENV_VARS_HIDDEN_FROM_TARGET_SERVERS.has(key)
+        ? []
+        : [[key, value]],
     ),
   );
 }

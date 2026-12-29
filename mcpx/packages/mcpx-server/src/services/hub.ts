@@ -1096,6 +1096,7 @@ export class HubService {
       setupOwnerId: params.setupOwnerId,
       label: params.label,
       version: env.VERSION,
+      runtimeCredential: env.MCPX_RUNTIME_CREDENTIAL,
       ...(this.shutdownBegun && { draining: true }),
     };
   }

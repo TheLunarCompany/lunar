@@ -9,6 +9,7 @@ const TEST_SECRET_VALUE = "super-secret-value-12345";
 const TEST_ENV_VAR_NAME = "IT_TEST_SECRET_FOR_FROM_ENV";
 const INHERITED_ENV_VAR_NAME = "IT_TEST_INHERITED_VAR";
 const INHERITED_ENV_VALUE = "inherited-value-xyz";
+const RUNTIME_CREDENTIAL_ENV_VAR = "MCPX_RUNTIME_CREDENTIAL";
 const OVERRIDE_VAR_NAME = "IT_TEST_OVERRIDE_VAR";
 const OVERRIDE_PROCESS_VALUE = "from-process-env";
 const OVERRIDE_EXPLICIT_VALUE = "from-explicit-config";
@@ -156,6 +157,7 @@ describe("process.env inheritance (STDIO_INHERIT_PROCESS_ENV=true)", () => {
   beforeAll(() => {
     process.env[INHERITED_ENV_VAR_NAME] = INHERITED_ENV_VALUE;
     process.env[OVERRIDE_VAR_NAME] = OVERRIDE_PROCESS_VALUE;
+    process.env[RUNTIME_CREDENTIAL_ENV_VAR] = "tenant-credential";
     process.env["STDIO_INHERIT_PROCESS_ENV"] = "true";
     resetEnv();
   });
@@ -171,6 +173,7 @@ describe("process.env inheritance (STDIO_INHERIT_PROCESS_ENV=true)", () => {
     } else {
       delete process.env[OVERRIDE_VAR_NAME];
     }
+    delete process.env[RUNTIME_CREDENTIAL_ENV_VAR];
     // Reset back to default
     process.env["STDIO_INHERIT_PROCESS_ENV"] = "false";
     resetEnv();
@@ -197,6 +200,17 @@ describe("process.env inheritance (STDIO_INHERIT_PROCESS_ENV=true)", () => {
 
     expect(result.content).toEqual([
       { type: "text", text: INHERITED_ENV_VALUE },
+    ]);
+  });
+
+  it("does NOT inherit the pod's runtime credential", async () => {
+    const result = await testHarness.client.callTool({
+      name: "env-reader-minimal__getEnv",
+      arguments: { name: RUNTIME_CREDENTIAL_ENV_VAR },
+    });
+
+    expect(result.content).toEqual([
+      { type: "text", text: `ENV_NOT_FOUND:${RUNTIME_CREDENTIAL_ENV_VAR}` },
     ]);
   });
 

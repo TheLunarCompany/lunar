@@ -1,4 +1,5 @@
 import { Logger } from "winston";
+import { ENV_VARS_HIDDEN_FROM_TARGET_SERVERS } from "../env.js";
 
 // Resolves names users can reference in target MCP server env configs
 // (via fromEnv/fromSecret in catalog items).
@@ -129,6 +130,7 @@ export class EnvVarManager
 }
 
 function readProcessEnv(name: string): string | undefined {
+  if (ENV_VARS_HIDDEN_FROM_TARGET_SERVERS.has(name)) return undefined;
   // eslint-disable-next-line no-restricted-properties -- names come from server configs (fromEnv refs), so they cannot be declared in env.ts
   return process.env[name];
 }

@@ -62,6 +62,11 @@ export const logLevelSchema = z.enum([
   "silly",
 ]);
 
+// Server configs can name any env var to read (fromEnv); these never reach a target server.
+export const ENV_VARS_HIDDEN_FROM_TARGET_SERVERS: ReadonlySet<string> = new Set(
+  ["MCPX_RUNTIME_CREDENTIAL"],
+);
+
 /*
  * == ENV SCHEMA DEFINITION ===
  */
@@ -117,6 +122,8 @@ const envSchema = z
     LOKI_PASSWORD: z.string().default(""),
     VERSION: z.string(),
     INSTANCE_ID: z.string(),
+    // Proves the pod's tenant to the Hub; set on multi-tenant installs only.
+    MCPX_RUNTIME_CREDENTIAL: z.string().optional(),
     INSTANCE_KEY: z.string().optional(), // In enterprise mode, this would be filled in with external user id (sub)
     INSTANCE_NAME: z.string().optional(), // In enterprise mode, this would be filled in with the user's full name
     LUNAR_TELEMETRY: z.stringbool().default(true),
