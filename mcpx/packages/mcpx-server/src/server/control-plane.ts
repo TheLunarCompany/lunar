@@ -571,6 +571,18 @@ export function buildControlPlaneRouter(
     }
   });
 
+  router.post("/auth/check/:name", authGuard, (req, res) => {
+    const name = req.params["name"];
+    if (!name) {
+      res.status(400).json({ message: "Target server name is required" });
+      return;
+    }
+    // Not awaited: a slow vendor must not hold the request. A later poll of
+    // the state shows the result.
+    void services.upstreamHandler.checkPendingSignIn(name);
+    res.status(204).end();
+  });
+
   router.post("/auth/initiate/:name", authGuard, async (req, res) => {
     const name = req.params["name"];
     if (!name) {

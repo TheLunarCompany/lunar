@@ -45,7 +45,9 @@ import {
   fetchToolCapabilities,
 } from "./fetch-capabilities.js";
 import { sanitizeTargetServerForTelemetry } from "./control-plane-service.js";
+import { withTimeout } from "@aigw/core/time";
 import {
+  DeviceSignInOutcome,
   InitiateOAuthResult,
   isAuthenticationError,
   OAuthConnectionHandler,
@@ -91,6 +93,8 @@ export interface UpstreamHandlerConfig {
 
 // Caps the per-attempt wait so we retry at least once per hour indefinitely.
 const MAX_RECONNECT_DELAY_MS = 60 * 60 * 1000;
+// Keeps a waiting tool call inside the MCP client's 60s request timeout.
+const SIGN_IN_WAIT_MS = 40_000;
 
 export interface TargetServerChangeNotifier {
   registerPostChangeHook(
@@ -104,6 +108,7 @@ export interface UpstreamHandlerOAuthHandler {
     targetServerName: string;
     callbackUrl?: string;
   }): Promise<InitiateOAuthResult>;
+  checkPendingSignIns(): Promise<void>;
 }
 
 function sameStringSet(a: Set<string>, b: Set<string>): boolean {
@@ -153,6 +158,10 @@ export class UpstreamHandler
     string,
     Promise<ConnectedTargetClient | null>
   > = new Map();
+  private readonly tokenReusesInFlight = new Map<
+    string,
+    Promise<ExtendedClientI>
+  >();
   private readonly listChangedUnsubscribers: Record<
     CapabilityKind,
     Map<string, () => void>
@@ -745,15 +754,22 @@ export class UpstreamHandler
   // A method to reuse existing OAuth tokens if available.
   // Will throw an error if the target server is not in pendingAuth state or
   // if reusing tokens fails (missing/rejected tokens)
+  // Callers share one running attempt per server, so a retry joins a slow one.
   async reuseOAuthByName(targetServerName: string): Promise<ExtendedClientI> {
-    const pendingAuth = await this.getPendingAuthClient(targetServerName);
-    return await this.reuseOAuth(pendingAuth);
+    const normalizedName = normalizeServerName(targetServerName);
+    const running = this.tokenReusesInFlight.get(normalizedName);
+    if (running) return running;
+    const reuse = this.getPendingAuthClient(targetServerName)
+      .then((pendingAuth) => this.reuseOAuth(pendingAuth))
+      .finally(() => this.tokenReusesInFlight.delete(normalizedName));
+    this.tokenReusesInFlight.set(normalizedName, reuse);
+    return reuse;
   }
 
   /**
    * Initiates an OAuth flow for the given server, working regardless of its current
    * state (pending-auth for first-time auth, or connected for proactive re-auth).
-   * For device flows, auto-completion registers the client when the user authorizes.
+   * For device flows, the check that finds the user authorized registers the client.
    */
   async initiateOAuthForServer(props: {
     targetServerName: string;
@@ -789,6 +805,67 @@ export class UpstreamHandler
       onComplete,
       resetStaleTokens: isPendingAuth(client),
     });
+  }
+
+  // The name the pending sign-in is stored under, which may differ in case.
+  private pendingSignInName(serverName: string): string | undefined {
+    const normalizedName = normalizeServerName(serverName);
+    return this.oauthConnectionHandler
+      .pendingDeviceSignIns()
+      .find((name) => normalizeServerName(name) === normalizedName);
+  }
+
+  /** Checks every pending device sign-in. Skips those the vendor's interval forbids. */
+  async checkPendingSignIns(): Promise<void> {
+    await Promise.all(
+      this.oauthConnectionHandler.pendingDeviceSignIns().map((serverName) =>
+        this.oauthConnectionHandler.checkDeviceSignIn({
+          serverName,
+          waitForInterval: false,
+        }),
+      ),
+    );
+  }
+
+  /** Checks this server's pending device sign-in, if it has one. */
+  async checkPendingSignIn(serverName: string): Promise<void> {
+    const pendingName = this.pendingSignInName(serverName);
+    if (!pendingName) return;
+    await this.oauthConnectionHandler.checkDeviceSignIn({
+      serverName: pendingName,
+      waitForInterval: false,
+    });
+  }
+
+  /**
+   * Checks this server's pending device sign-in, waiting for the vendor's
+   * interval if needed. After `maxWaitMs` it answers "failed", while the check
+   * keeps running and can still connect the server.
+   */
+  async completePendingSignIn(props: {
+    serverName: string;
+    maxWaitMs?: number;
+  }): Promise<DeviceSignInOutcome> {
+    const { serverName, maxWaitMs = SIGN_IN_WAIT_MS } = props;
+    const pendingName = this.pendingSignInName(serverName);
+    if (!pendingName) return "none";
+    const outcome = await withTimeout(
+      this.oauthConnectionHandler.checkDeviceSignIn({
+        serverName: pendingName,
+        waitForInterval: true,
+      }),
+      maxWaitMs,
+    ).catch((error): DeviceSignInOutcome => {
+      this.logger.warn("Device sign-in check is taking too long", {
+        serverName: pendingName,
+        error: loggableError(error),
+      });
+      return "failed";
+    });
+    if (outcome === "pending" || outcome === "failed") return outcome;
+    // Another request's check may have connected the server during the wait.
+    if (this.getConnectedClientByName(pendingName)) return "connected";
+    return outcome === "connected" ? "failed" : "none";
   }
 
   /** Returns true if the server has an active OAuth provider this session. */

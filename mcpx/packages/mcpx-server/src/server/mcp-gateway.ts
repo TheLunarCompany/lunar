@@ -1,5 +1,5 @@
 import { loggableError } from "@aigw/core/logging";
-import { measureNonFailable } from "@aigw/core/time";
+import { measureNonFailable, withTimeout } from "@aigw/core/time";
 import {
   Server,
   CallToolRequest,
@@ -20,6 +20,8 @@ import { enabledCapabilityKinds } from "../services/capability-registry.js";
 import {
   ActiveCapability,
   ConsumerContext,
+  ResolvedToolCall,
+  serverNameFromPrefix,
   UnavailableReason,
 } from "../services/capability-resolver.js";
 import {
@@ -30,6 +32,8 @@ import { BehaviorSetting } from "../services/behavior-service.js";
 import { isPingUnsupportedError } from "../services/session-liveness.js";
 const MIN_PROTOCOL_VERSION_FOR_KEEPALIVE = "2025-11-25";
 const MAX_KEEPALIVE_TIMEOUT_RATIO = 0.8;
+// One slow server must not hold back the tools of all the others.
+const LIST_TOOLS_SIGN_IN_WAIT_MS = 5_000;
 type SendRequest = ServerContext["mcpReq"]["send"];
 type SendNotification = ServerContext["mcpReq"]["notify"];
 
@@ -64,6 +68,15 @@ export async function getServer(
 
   server.setRequestHandler("tools/list", async (_request, { sessionId }) => {
     logger.info("ListToolsRequest received", { sessionId });
+    // On timeout the check keeps running, and list_changed announces its tools.
+    await withTimeout(
+      services.upstreamHandler.checkPendingSignIns(),
+      LIST_TOOLS_SIGN_IN_WAIT_MS,
+    ).catch((error) => {
+      logger.debug("Listing tools before the sign-in check finished", {
+        error: loggableError(error),
+      });
+    });
     const consumer = services.sessions.getConsumerContext(sessionId);
 
     const tools: Tool[] = listVisibleDefinitions(
@@ -412,6 +425,27 @@ function setupDownstreamKeepalive(options: {
   return stop;
 }
 
+// A server waiting for a device sign-in has no tools yet, so an unknown tool may
+// become available once its sign-in is checked.
+async function resolveToolCall(props: {
+  services: Services;
+  toolName: string;
+  consumer: ConsumerContext;
+}): Promise<ResolvedToolCall> {
+  const { services, toolName, consumer } = props;
+  const resolved = services.capabilityResolver.resolveToolCall(
+    toolName,
+    consumer,
+  );
+  if (resolved.ok || resolved.reason !== "unknown") return resolved;
+  const outcome = await services.upstreamHandler.completePendingSignIn({
+    serverName: serverNameFromPrefix(toolName),
+  });
+  return outcome === "connected"
+    ? services.capabilityResolver.resolveToolCall(toolName, consumer)
+    : resolved;
+}
+
 async function executeToolCall(options: {
   services: Services;
   sessionId: string | undefined;
@@ -429,10 +463,11 @@ async function executeToolCall(options: {
     authorization,
   } = options;
 
-  const resolved = services.capabilityResolver.resolveToolCall(
-    request.params.name,
-    { consumerTag, clientName },
-  );
+  const resolved = await resolveToolCall({
+    services,
+    toolName: request.params.name,
+    consumer: { consumerTag, clientName },
+  });
   if (!resolved.ok) {
     throw makeUnavailableError("Tool", request.params.name, resolved.reason);
   }

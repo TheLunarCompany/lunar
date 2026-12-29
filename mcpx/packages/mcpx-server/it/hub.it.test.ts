@@ -173,6 +173,8 @@ class StubTargetClients
     return { authorizationUrl: "", state: "", userCode: undefined };
   }
 
+  async checkPendingSignIns(): Promise<void> {}
+
   // Register before emitting, so the call can't slip past the waiter.
   waitForInitiation(): Promise<OAuthInitiation> {
     return new Promise((resolve) => this.initiationWaiters.push(resolve));

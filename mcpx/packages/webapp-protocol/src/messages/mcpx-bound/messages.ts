@@ -5,6 +5,7 @@ import { setCatalogPayloadSchema } from "./set-catalog.js";
 import { setProfileSecretsPayloadSchema } from "./set-profile-secrets.js";
 import { setIdentityPayloadSchema } from "./set-identity.js";
 import { initiateOAuthPayloadSchema } from "./initiate-oauth.js";
+import { checkPendingSignInsPayloadSchema } from "./check-pending-sign-ins.js";
 import { setOauthCredentialsPayloadSchema } from "./set-oauth-credentials.js";
 import {
   setPersonalSkillsPayloadSchema,
@@ -22,6 +23,7 @@ export const mcpxBoundPayloads = {
   setIdentity: setIdentityPayloadSchema,
   setMcpxBehavior: setMcpxBehaviorPayloadSchema,
   initiateOAuth: initiateOAuthPayloadSchema,
+  checkPendingSignIns: checkPendingSignInsPayloadSchema,
   setPersonalSkills: setPersonalSkillsPayloadSchema,
   setPublishedSkills: setPublishedSkillsPayloadSchema,
   bootComplete: bootCompletePayloadSchema,
@@ -38,6 +40,7 @@ export const MCPX_BOUND_EVENTS = {
   SET_IDENTITY: "set-identity",
   SET_MCPX_BEHAVIOR: "set-mcpx-behavior",
   INITIATE_OAUTH: "initiate-oauth",
+  CHECK_PENDING_SIGN_INS: "check-pending-sign-ins",
   SET_PERSONAL_SKILLS: "set-personal-skills",
   SET_PUBLISHED_SKILLS: "set-published-skills",
   BOOT_COMPLETE: "boot-complete",
@@ -56,6 +59,7 @@ export const mcpxBoundSchemasByEvent = {
   [MCPX_BOUND_EVENTS.SET_IDENTITY]: setIdentityPayloadSchema,
   [MCPX_BOUND_EVENTS.SET_MCPX_BEHAVIOR]: setMcpxBehaviorPayloadSchema,
   [MCPX_BOUND_EVENTS.INITIATE_OAUTH]: initiateOAuthPayloadSchema,
+  [MCPX_BOUND_EVENTS.CHECK_PENDING_SIGN_INS]: checkPendingSignInsPayloadSchema,
   [MCPX_BOUND_EVENTS.SET_PERSONAL_SKILLS]: setPersonalSkillsPayloadSchema,
   [MCPX_BOUND_EVENTS.SET_PUBLISHED_SKILLS]: setPublishedSkillsPayloadSchema,
   [MCPX_BOUND_EVENTS.BOOT_COMPLETE]: bootCompletePayloadSchema,

@@ -1,4 +1,5 @@
 import { loggableError } from "@aigw/core/logging";
+import { Clock, systemClock } from "@aigw/core/time";
 import {
   OAuthClientInformationFull,
   OAuthClientMetadata,
@@ -27,7 +28,9 @@ export type DeviceFlowPollStatus = "pending" | "complete" | "expired";
 const OAUTH_GRANT_TYPE_DEVICE_CODE =
   "urn:ietf:params:oauth:grant-type:device_code" as const;
 
-const MAX_POLLING_INTERVAL = Duration.fromObject({ seconds: 20 });
+// RFC 8628 default for a vendor that states no interval.
+const DEFAULT_POLLING_INTERVAL = Duration.fromObject({ seconds: 5 });
+const TOKEN_REQUEST_TIMEOUT_MS = 10_000;
 const POLLING_BUMP_INTERVAL = Duration.fromObject({ seconds: 5 });
 
 const OAUTH_FETCH_HEADERS = {
@@ -80,7 +83,9 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
   private expiresAt: number | null = null;
   private cachedTokens: StoredTokens | null = null;
   private lastPollTime: number = 0;
-  private minPollInterval: number = 5000;
+  private minPollInterval: number = DEFAULT_POLLING_INTERVAL.toMillis();
+  private readonly clock: Clock;
+  private readonly tokenRequestTimeoutMs: number;
 
   constructor(options: {
     serverName: string;
@@ -90,6 +95,8 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
     callbackUrl?: string;
     logger: Logger;
     tokenStore: OAuthTokenStoreI;
+    clock?: Clock;
+    tokenRequestTimeoutMs?: number;
   }) {
     this.serverName = options.serverName;
     this.config = options.config;
@@ -101,6 +108,9 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
     });
     this.tokenStore = options.tokenStore;
     this.clientId = options.clientId;
+    this.clock = options.clock ?? systemClock;
+    this.tokenRequestTimeoutMs =
+      options.tokenRequestTimeoutMs ?? TOKEN_REQUEST_TIMEOUT_MS;
   }
 
   get redirectUrl(): string {
@@ -211,7 +221,14 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
 
       this.deviceCode = parsed.data.device_code;
       this.userCode = parsed.data.user_code;
-      this.expiresAt = Date.now() + parsed.data.expires_in * 1000;
+      this.expiresAt = this.nowMs() + parsed.data.expires_in * 1000;
+      // A new code is a new sign-in: nothing from an earlier one applies.
+      this.tokensReady = false;
+      this.lastPollTime = 0;
+      this.minPollInterval =
+        parsed.data.interval !== undefined
+          ? parsed.data.interval * 1000
+          : DEFAULT_POLLING_INTERVAL.toMillis();
 
       // Store verification URL (GitHub uses verification_url, others use verification_uri)
       const verificationUrl =
@@ -262,31 +279,43 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
   }
 
   /**
-   * One poller tick. Starts a token request when the poll interval has passed,
-   * and reports the result of the requests that have already finished.
+   * One check with the vendor. Sends a token request only when the vendor's
+   * interval has passed, and reports the result of that request.
    */
-  poll(): DeviceFlowPollStatus {
+  async poll(): Promise<DeviceFlowPollStatus> {
     if (this.tokensReady) {
       return "complete";
     }
 
-    if (this.expiresAt && Date.now() > this.expiresAt) {
+    if (this.isExpired()) {
       this.logger.error("Device code expired", { serverName: this.serverName });
       return "expired";
     }
 
-    const now = Date.now();
-    const timeSinceLastPoll = now - this.lastPollTime;
-    if (timeSinceLastPoll < this.minPollInterval) {
+    if (this.msUntilNextPoll() > 0) {
       return "pending";
     }
 
-    this.lastPollTime = now;
-    this.pollForToken().catch((error) => {
+    // Set before the request, so a concurrent poll does not send another one.
+    this.lastPollTime = this.nowMs();
+    await this.pollForToken().catch((error) => {
       this.logger.debug("Poll attempt failed", { error: loggableError(error) });
     });
 
-    return "pending";
+    return this.tokensReady ? "complete" : "pending";
+  }
+
+  /** How long the vendor's interval still forbids a token request. */
+  msUntilNextPoll(): number {
+    return Math.max(0, this.lastPollTime + this.minPollInterval - this.nowMs());
+  }
+
+  isExpired(): boolean {
+    return this.expiresAt !== null && this.nowMs() > this.expiresAt;
+  }
+
+  private nowMs(): number {
+    return this.clock.now().getTime();
   }
 
   private async pollForToken(): Promise<void> {
@@ -305,6 +334,7 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
         method: "POST",
         headers: OAUTH_FETCH_HEADERS,
         body: params.toString(),
+        signal: AbortSignal.timeout(this.tokenRequestTimeoutMs),
       });
 
       const data: unknown = await response.json();
@@ -321,10 +351,7 @@ export class DeviceFlowOAuthProvider implements McpxOAuthProviderI {
           return;
         } else if (parsed.data.error === "slow_down") {
           // RFC 8628 requires increasing polling interval by 5 seconds
-          this.minPollInterval = Math.min(
-            this.minPollInterval + POLLING_BUMP_INTERVAL.toMillis(),
-            MAX_POLLING_INTERVAL.toMillis(),
-          );
+          this.minPollInterval += POLLING_BUMP_INTERVAL.toMillis();
           this.logger.debug("Server requested slower polling", {
             serverName: this.serverName,
             newInterval: this.minPollInterval / 1000,

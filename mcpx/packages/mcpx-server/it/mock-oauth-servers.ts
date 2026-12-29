@@ -28,7 +28,21 @@ export interface McpFault {
   retryAfterSeconds?: number;
 }
 
+// Device sign-in (RFC 8628) as the vendor sees it.
+export interface MockDeviceSignIn {
+  endpoints: {
+    deviceAuthorizationUrl: string;
+    tokenUrl: string;
+    userVerificationUrl: string;
+  };
+  // What the user does on the vendor's page.
+  enterCode: (userCode: string) => void;
+  // When each token request for a device code arrived.
+  tokenRequestTimesMs: number[];
+}
+
 export interface MockOAuthServers {
+  deviceSignIn: MockDeviceSignIn;
   // The MCP server MCPX connects to, guarded by tokens from the authorization server.
   resourceServerUrl: string;
   // What the authorization server answered to each refresh grant.
@@ -99,6 +113,7 @@ export async function startMockOAuthServers(props: {
   rejectAuthorization?: "prompt" | "always";
   authorizationError?: "invalid_request" | "access_denied";
   port?: number;
+  deviceIntervalSeconds?: number;
 }): Promise<MockOAuthServers> {
   const { rotate, accessTokenTtlMs, staticClients = [] } = props;
   const refreshes: RefreshCounts = { ok: 0, reused: 0, unknown: 0, failed: 0 };
@@ -228,6 +243,38 @@ export async function startMockOAuthServers(props: {
     res.redirect(redirect.toString());
   });
 
+  const deviceCodes = new Map<
+    string,
+    { userCode: string; approved: boolean }
+  >();
+  const tokenRequestTimesMs: number[] = [];
+  app.post("/device/code", (_req, res) => {
+    const deviceCode = randomUUID();
+    const userCode = randomBytes(4).toString("hex").toUpperCase();
+    deviceCodes.set(deviceCode, { userCode, approved: false });
+    res.json({
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: `${baseUrl}/device`,
+      expires_in: 900,
+      interval: props.deviceIntervalSeconds,
+    });
+  });
+  app.post(
+    "/device/token",
+    express.urlencoded({ extended: false }),
+    (req, res) => {
+      tokenRequestTimesMs.push(Date.now());
+      const deviceCode = String(req.body.device_code);
+      if (!deviceCodes.get(deviceCode)?.approved) {
+        res.json({ error: "authorization_pending" });
+        return;
+      }
+      deviceCodes.delete(deviceCode);
+      res.json(issue({ family: randomUUID() }));
+    },
+  );
+
   app.post("/token", (_req, res, next) => {
     if (failures.pending === 0) {
       next();
@@ -340,6 +387,21 @@ export async function startMockOAuthServers(props: {
   );
 
   return {
+    deviceSignIn: {
+      endpoints: {
+        deviceAuthorizationUrl: `${baseUrl}/device/code`,
+        tokenUrl: `${baseUrl}/device/token`,
+        userVerificationUrl: `${baseUrl}/device`,
+      },
+      enterCode: (userCode) => {
+        const entry = Array.from(deviceCodes.values()).find(
+          (candidate) => candidate.userCode === userCode,
+        );
+        if (!entry) throw new Error(`Unknown user code ${userCode}`);
+        entry.approved = true;
+      },
+      tokenRequestTimesMs,
+    },
     resourceServerUrl,
     refreshes,
     failNextTokenRequest: () => {

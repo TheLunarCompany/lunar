@@ -995,6 +995,10 @@ export class HubService {
       },
     );
 
+    this.socket.on("check-pending-sign-ins", () => {
+      void this.upstreamHandler.checkPendingSignIns();
+    });
+
     this.socket.on("initiate-oauth", async (envelope: unknown) => {
       try {
         const parseResult = envelopedInitiateOAuthSafeParse(envelope);

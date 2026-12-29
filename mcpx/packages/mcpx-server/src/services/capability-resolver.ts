@@ -88,6 +88,12 @@ export type ResolvedToolCall = ResolvedCapability<Tool>;
 export type ResolvedPromptGet = ResolvedCapability<Prompt>;
 export type ResolvedResourceRead = ResolvedCapability<Resource>;
 
+// The owning server's name in a prefixed capability name, "" when unprefixed.
+export function serverNameFromPrefix(name: string): string {
+  const delim = name.indexOf(SERVICE_DELIMITER);
+  return delim > 0 ? name.slice(0, delim) : "";
+}
+
 type ChangeListener = (kind: CapabilityKind) => void | Promise<void>;
 type Unsubscribe = () => void;
 
@@ -304,8 +310,7 @@ export class CapabilityResolver {
     ok: false;
     reason: UnavailableReason;
   } {
-    const delim = name.indexOf(SERVICE_DELIMITER);
-    const serverName = delim > 0 ? name.slice(0, delim) : "";
+    const serverName = serverNameFromPrefix(name);
     if (
       serverName &&
       this.registry.servers.has(serverName) &&

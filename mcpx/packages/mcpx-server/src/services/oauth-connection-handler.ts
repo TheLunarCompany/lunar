@@ -1,6 +1,6 @@
 import { makeError, readProp } from "@aigw/core/data";
 import { loggableError } from "@aigw/core/logging";
-import { withTimeout } from "@aigw/core/time";
+import { Clock, systemClock, withTimeout } from "@aigw/core/time";
 import {
   auth,
   UnauthorizedError,
@@ -16,6 +16,7 @@ import {
   SdkErrorCode,
   SseError,
 } from "@modelcontextprotocol/client";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Logger } from "winston";
 import { z } from "zod/v4";
 import {
@@ -29,7 +30,10 @@ import {
   McpxOAuthProviderI,
   Prompt,
 } from "../oauth-providers/model.js";
-import { isDeviceFlowProvider } from "../oauth-providers/device-flow.js";
+import {
+  DeviceFlowOAuthProvider,
+  isDeviceFlowProvider,
+} from "../oauth-providers/device-flow.js";
 import { OAuthSessionManagerI } from "../server/oauth-session-manager.js";
 import { TokenStoreUnavailableError } from "./oauth-token-store.js";
 import {
@@ -46,19 +50,22 @@ import {
 import { env } from "../env.js";
 import { OAuthCompletion } from "../model/oauth-callback.js";
 
-const OAUTH_POLLING_INTERVAL_MS = 1000;
 // The SDK sets no AbortSignal on its fetches, so without this an unresponsive
 // authorization server leaves auth() pending and strands every later attempt on
 // the same `flows` entry.
 export const OAUTH_FLOW_TIMEOUT_MS = 30_000;
-// Device codes typically expire in 15 minutes, so poll for up to 15 minutes
+// Device codes typically expire in 15 minutes
 const DEVICE_FLOW_TIMEOUT_MS = 15 * 60 * 1000;
-const DEVICE_FLOW_MAX_POLL_ATTEMPTS = Math.ceil(
-  DEVICE_FLOW_TIMEOUT_MS / OAUTH_POLLING_INTERVAL_MS,
-);
+// A longer vendor interval is not waited for: a later request checks instead.
+const MAX_DEVICE_FLOW_WAIT_MS = 20_000;
+// A timer can fire slightly early, which would skip the check it waited for.
+const DEVICE_FLOW_WAIT_MARGIN_MS = 50;
 const promptMetadataSchema = z.object({
   prompt_values_supported: z.array(z.string()).optional(),
 });
+
+// "failed": the user approved, but connecting to the server did not work.
+export type DeviceSignInOutcome = "connected" | "pending" | "failed" | "none";
 
 type RemoteTargetServer = SSETargetServer | StreamableHttpTargetServer;
 type RemoteTransport = SSEClientTransport | StreamableHTTPClientTransport;
@@ -120,8 +127,19 @@ interface PendingOAuthFlow {
   transport: RemoteTransport;
   client: Client;
   targetServer: RemoteTargetServer;
-  /** For device flows: callback to invoke when auto-completion finishes */
+  startedAtMs: number;
+  /** For device flows: callback to invoke when a check completes the sign-in */
   onComplete?: (client: ExtendedClientI) => void | Promise<void>;
+}
+
+type PendingDeviceFlow = PendingOAuthFlow & {
+  provider: DeviceFlowOAuthProvider;
+};
+
+function hasDeviceFlowProvider(
+  pending: PendingOAuthFlow,
+): pending is PendingDeviceFlow {
+  return isDeviceFlowProvider(pending.provider);
 }
 
 /**
@@ -216,12 +234,16 @@ export class OAuthConnectionHandler {
   private flows: Map<string, Promise<InitiateOAuthResult>> = new Map();
   // Kept across reconnects so every transport of a server shares one coalescer.
   private refreshCoalescers: Map<string, RefreshCoalescer> = new Map();
+  // Running check per server, shared by concurrent requests.
+  private deviceSignInChecks: Map<string, Promise<DeviceSignInOutcome>> =
+    new Map();
 
   constructor(
     private oauthSessionManager: OAuthSessionManagerI,
     private extendedClientBuilder: ExtendedClientBuilderI,
     private logger: Logger,
     discovery: OAuthDiscovery = DEFAULT_DISCOVERY,
+    private clock: Clock = systemClock,
   ) {
     this.logger = logger.child({ component: "OAuthConnectionHandler" });
     this.discovery = discovery;
@@ -419,8 +441,8 @@ export class OAuthConnectionHandler {
    * This enables non-blocking OAuth flows for both UI and external orchestration.
    *
    * For device flows, an optional `onComplete` callback can be provided.
-   * The device flow polling will auto-complete and invoke this callback
-   * when the user authorizes the device.
+   * It is invoked by the checkDeviceSignIn() call that finds the device
+   * authorized.
    */
   async initiateOAuth(
     targetServer: RemoteTargetServer,
@@ -428,7 +450,7 @@ export class OAuthConnectionHandler {
       callbackUrl?: string;
       /** pending-auth re-auth: clear stale tokens/client_info for fresh DCR. */
       resetStaleTokens?: boolean;
-      /** Callback invoked when device flow auto-completes */
+      /** Callback invoked when a check completes the device flow */
       onComplete?: (client: ExtendedClientI) => void | Promise<void>;
     },
   ): Promise<InitiateOAuthResult> {
@@ -438,10 +460,16 @@ export class OAuthConnectionHandler {
     const existing = this.flows.get(targetServer.name);
     if (existing) {
       const result = await existing.catch(() => null);
+      // Another caller already replaced this flow: use the new one.
+      if (this.flows.get(targetServer.name) !== existing) {
+        return this.initiateOAuth(targetServer, options);
+      }
       const activeFlow = result
         ? this.oauthSessionManager.getOAuthFlow(result.state)
         : undefined;
-      if (result && activeFlow) {
+      const pending = this.pendingDeviceFlow(targetServer.name);
+      const timedOut = pending && this.isDeviceFlowTimedOut(pending);
+      if (result && activeFlow && !timedOut) {
         this.logger.debug("Reusing existing OAuth flow", {
           name: targetServer.name,
         });
@@ -569,6 +597,7 @@ export class OAuthConnectionHandler {
       transport,
       client,
       targetServer,
+      startedAtMs: this.clock.now().getTime(),
       onComplete,
     });
 
@@ -576,11 +605,6 @@ export class OAuthConnectionHandler {
       name: targetServer.name,
       state,
     });
-
-    // For device flows, start background polling to auto-complete when user authorizes
-    if (authProvider.type === "device_flow") {
-      this.startDeviceFlowPoller(targetServer.name);
-    }
 
     return {
       authorizationUrl: authorizationUrl.toString(),
@@ -810,64 +834,87 @@ export class OAuthConnectionHandler {
   }
 
   /**
-   * Start background polling for device flow authorization.
-   * Device flows require repeated calls to poll() to trigger internal token
-   * polling. When the user authorizes, the provider returns "complete" and we
-   * auto-complete the OAuth flow.
+   * Servers whose device sign-in waits for the user. A running check counts,
+   * since it may still be connecting the server.
    */
-  private startDeviceFlowPoller(serverName: string): void {
-    const startedAt = Date.now();
-    let attempts = 0;
+  pendingDeviceSignIns(): string[] {
+    const waiting = Array.from(this.pendingFlows.keys()).filter(
+      (serverName) => this.pendingDeviceFlow(serverName) !== undefined,
+    );
+    return Array.from(new Set([...waiting, ...this.deviceSignInChecks.keys()]));
+  }
 
-    const poll = async (): Promise<void> => {
-      const pending = this.pendingFlows.get(serverName);
-      if (!pending || !isDeviceFlowProvider(pending.provider)) {
-        // Flow was cancelled or completed externally
-        return;
+  /**
+   * Checks a pending device sign-in with the vendor and connects the server if
+   * the user approved it. Never rejects. With `waitForInterval`, the answer
+   * reflects anything the user did before the call. "none" means no sign-in is
+   * waiting.
+   */
+  async checkDeviceSignIn(props: {
+    serverName: string;
+    waitForInterval: boolean;
+  }): Promise<DeviceSignInOutcome> {
+    const { serverName, waitForInterval } = props;
+    let earlier: DeviceSignInOutcome | undefined;
+    if (waitForInterval) {
+      // A running check may have asked before the user approved.
+      earlier = await this.deviceSignInChecks.get(serverName);
+      const waitMs =
+        this.pendingDeviceFlow(serverName)?.provider.msUntilNextPoll() ?? 0;
+      if (waitMs > 0 && waitMs <= MAX_DEVICE_FLOW_WAIT_MS) {
+        await sleep(waitMs + DEVICE_FLOW_WAIT_MARGIN_MS);
       }
+    }
 
-      attempts++;
-      if (attempts > DEVICE_FLOW_MAX_POLL_ATTEMPTS) {
-        this.logger.warn("Device flow polling timed out", {
+    const running = this.deviceSignInChecks.get(serverName);
+    if (running) return running;
+    if (!this.pendingDeviceFlow(serverName)) return earlier ?? "none";
+    const check = this.runDeviceSignInCheck(serverName)
+      .catch((error): DeviceSignInOutcome => {
+        this.logger.error("Failed to complete device sign-in", {
           serverName,
-          attempts,
-          elapsedMs: Date.now() - startedAt,
+          error: loggableError(error),
         });
-        this.cancelPendingOAuth(serverName);
-        return;
-      }
+        // A failed connect drops the flow, a failed vendor request keeps it.
+        return this.pendingDeviceFlow(serverName) ? "pending" : "failed";
+      })
+      .finally(() => this.deviceSignInChecks.delete(serverName));
+    this.deviceSignInChecks.set(serverName, check);
+    return check;
+  }
 
-      if (pending.provider.poll() === "complete") {
-        this.logger.debug(
-          "Device flow authorization detected, auto-completing",
-          { serverName },
-        );
-        try {
-          const extendedClient = await this.completeOAuth({
-            serverName,
-            completion: { kind: "device-flow" },
-          });
-          await pending.onComplete?.(extendedClient);
-        } catch (error) {
-          this.logger.error("Failed to auto-complete device flow", {
-            serverName,
-            error: loggableError(error),
-          });
-        }
-        return;
-      }
+  private async runDeviceSignInCheck(
+    serverName: string,
+  ): Promise<DeviceSignInOutcome> {
+    const pending = this.pendingDeviceFlow(serverName);
+    if (!pending) return "none";
+    if (this.isDeviceFlowTimedOut(pending)) {
+      this.logger.warn("Device sign-in timed out", { serverName });
+      this.cancelPendingOAuth(serverName);
+      return "none";
+    }
 
-      // Schedule next poll attempt
-      setTimeout(poll, OAUTH_POLLING_INTERVAL_MS);
-    };
+    const status = await pending.provider.poll();
+    // The sign-in may have been cancelled or replaced while the vendor answered.
+    if (this.pendingFlows.get(serverName) !== pending) return "none";
+    if (status !== "complete") return "pending";
 
-    // Start polling (don't await - runs in background)
-    poll().catch((error) => {
-      this.logger.error("Device flow poller error", {
-        serverName,
-        error: loggableError(error),
-      });
+    const extendedClient = await this.completeOAuth({
+      serverName,
+      completion: { kind: "device-flow" },
     });
+    await pending.onComplete?.(extendedClient);
+    return "connected";
+  }
+
+  private pendingDeviceFlow(serverName: string): PendingDeviceFlow | undefined {
+    const pending = this.pendingFlows.get(serverName);
+    return pending && hasDeviceFlowProvider(pending) ? pending : undefined;
+  }
+
+  private isDeviceFlowTimedOut(pending: PendingDeviceFlow): boolean {
+    const ageMs = this.clock.now().getTime() - pending.startedAtMs;
+    return ageMs > DEVICE_FLOW_TIMEOUT_MS || pending.provider.isExpired();
   }
 
   /**

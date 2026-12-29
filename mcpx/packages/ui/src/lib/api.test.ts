@@ -237,3 +237,34 @@ describe("polled reads and write notifications", () => {
     expect(writes).toBe(1);
   });
 });
+
+describe("checkServerSignIn", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  // A write notification refetches the state, and each refetch checks again.
+  it("asks MCPX to check the server without reporting a write", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    let writes = 0;
+    const stop = onApiWrite(() => {
+      writes += 1;
+    });
+
+    await apiClient.checkServerSignIn("my server");
+    stop();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://mcpx.example/auth/check/my%20server",
+      { method: "POST", credentials: "include" },
+    );
+    expect(writes).toBe(0);
+  });
+});

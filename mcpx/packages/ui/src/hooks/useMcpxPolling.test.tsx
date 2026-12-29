@@ -63,6 +63,9 @@ class FakePollClient implements PollClient {
   identityError: Error | null = null;
   failureDelayMs = 0;
   held = false;
+  targetServers: { name: string; state: { type: string } }[] = [];
+  checkedServers: string[] = [];
+  signInCheckError: Error | null = null;
   yaml = configYaml("initial");
   private configGate: Promise<void> | null = null;
 
@@ -93,13 +96,18 @@ class FakePollClient implements PollClient {
       throw this.systemStateError;
     }
     return {
-      targetServers: [],
+      targetServers: structuredClone(this.targetServers),
       connectedClients: [],
       connectedClientClusters: [],
       usage: { callCount: 0 },
       lastUpdatedAt: "2026-01-01T00:00:00.000Z",
       activeCallCount: this.activeCallCount,
     } as unknown as SystemState;
+  }
+
+  async checkServerSignIn(serverName: string): Promise<void> {
+    this.checkedServers.push(serverName);
+    if (this.signInCheckError) throw this.signInCheckError;
   }
 
   async getAppConfig(): Promise<SerializedAppConfig> {
@@ -177,6 +185,39 @@ describe("useMcpxPolling", () => {
 
     await advance(1);
     expect(client.calls).toEqual({ systemState: 2, appConfig: 2, identity: 2 });
+  });
+
+  it("checks the sign-in of each pending-auth server on every poll", async () => {
+    client.targetServers = [
+      { name: "github", state: { type: "pending-auth" } },
+      { name: "slack", state: { type: "connected" } },
+      { name: "linear", state: { type: "pending-auth" } },
+    ];
+
+    await mount();
+    expect(client.checkedServers).toEqual(["github", "linear"]);
+
+    await advance(5000);
+    expect(client.checkedServers).toEqual([
+      "github",
+      "linear",
+      "github",
+      "linear",
+    ]);
+  });
+
+  it("keeps polling normally when a sign-in check fails", async () => {
+    client.targetServers = [
+      { name: "github", state: { type: "pending-auth" } },
+    ];
+    client.signInCheckError = new Error("network");
+
+    await mount();
+    await advance(5000);
+
+    expect(client.checkedServers).toEqual(["github", "github"]);
+    expect(client.calls.systemState).toBe(2);
+    expect(mcpxStore.getState().systemState?.targetServers).toHaveLength(1);
   });
 
   it("stops while the tab is hidden and refetches on return", async () => {

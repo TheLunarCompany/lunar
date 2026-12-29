@@ -32,8 +32,12 @@ class CountingPollClient implements PollClient {
 
   getSystemState: PollClient["getSystemState"] = async () => {
     this.polls += 1;
-    return {} as Awaited<ReturnType<PollClient["getSystemState"]>>;
+    return { targetServers: [] } as unknown as Awaited<
+      ReturnType<PollClient["getSystemState"]>
+    >;
   };
+
+  checkServerSignIn: PollClient["checkServerSignIn"] = async () => {};
 
   getAppConfig: PollClient["getAppConfig"] = async () =>
     ({ yaml: CONFIG_YAML, version: 1 }) as unknown as Awaited<

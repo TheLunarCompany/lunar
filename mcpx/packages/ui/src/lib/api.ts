@@ -214,6 +214,15 @@ class ApiClient {
     });
   }
 
+  // Not a write: a write refetches the state, and every refetch checks again.
+  async checkServerSignIn(serverName: string): Promise<void> {
+    const response = await fetch(
+      `${this.baseUrl}/auth/check/${encodeURIComponent(serverName)}`,
+      { method: "POST", credentials: "include" },
+    );
+    if (!response.ok) throw await getApiError(response);
+  }
+
   async getAppConfig(): Promise<SerializedAppConfig> {
     return this.request({
       endpoint: "/app-config",

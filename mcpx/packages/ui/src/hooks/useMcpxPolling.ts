@@ -1,3 +1,4 @@
+import type { SystemState } from "@mcpx/shared-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { IDENTITY_QUERY_KEY } from "@/data/identity";
@@ -12,8 +13,23 @@ export const MCPX_SNAPSHOT_QUERY_KEY = ["mcpx-snapshot"] as const;
 
 export type PollClient = Pick<
   typeof apiClient,
-  "getSystemState" | "getAppConfig" | "getIdentity"
+  "getSystemState" | "checkServerSignIn" | "getAppConfig" | "getIdentity"
 >;
+
+// MCPX checks a sign-in only when asked. Not awaited: a later poll shows the
+// result, and a failed check is retried by the next poll.
+function checkPendingSignIns(params: {
+  client: PollClient;
+  systemState: SystemState;
+}): void {
+  const { client, systemState } = params;
+  for (const server of systemState.targetServers) {
+    if (server.state.type !== "pending-auth") continue;
+    client.checkServerSignIn(server.name).catch((error: unknown) => {
+      console.warn(`Sign-in check failed for ${server.name}`, error);
+    });
+  }
+}
 
 // Feeds the MCPX store and the identity cache. Polling pauses in a hidden tab and
 // for an idle user, so a forgotten tab does not keep the instance awake.
@@ -30,6 +46,7 @@ export function useMcpxPolling(client: PollClient = apiClient): void {
         client.getSystemState(),
         client.getAppConfig(),
       ]);
+      checkPendingSignIns({ client, systemState });
       return { systemState, appConfig };
     },
     refetchInterval: POLL_INTERVAL_MS,
