@@ -12,6 +12,11 @@ const TENANT_HOSTNAME = new RegExp(
   `^(?:${DNS_LABEL}\\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$`,
 );
 
+// An account id as hostnames and k8s namespaces write it: `ac_me-X1` is `ac-me-x1`, since a DNS label can't hold `_`.
+export function toAccountDnsLabel(accountId: string): string {
+  return accountId.toLowerCase().replaceAll("_", "-");
+}
+
 // A lowercase hostname a tenant can be addressed by, without a trailing dot.
 export function isTenantHostname(hostname: string): boolean {
   return TENANT_HOSTNAME.test(hostname);

@@ -37,7 +37,7 @@ import { HostScheme, TenantSurface } from "./host-scheme.js";
 export type SiblingOrigins = Record<TenantSurface, string>;
 
 export type SiblingOriginsResult =
-  | { kind: "tenant"; accountId: string; origins: SiblingOrigins }
+  | { kind: "tenant"; accountDnsLabel: string; origins: SiblingOrigins }
   // The page's host is not the page's own surface of any tenant, e.g. the
   // Admin UI opened at `localhost:3001` or at `mcpx-auth-mt2.lunar.dev`.
   | { kind: "unknown-page-host"; host: string };
@@ -56,7 +56,7 @@ export interface SiblingOriginsInput {
 /**
  * Pure function - no I/O.
  *
- * For a UI page on a multi-tenant install: reads the tenant's account id off
+ * For a UI page on a multi-tenant install: reads the account's DNS label off
  * the page's host, and returns the origin of every surface of that tenant.
  *
  * The page's host must be `pageSurface` of some tenant. Any other host gives
@@ -78,7 +78,7 @@ export function siblingOrigins(
   const { scheme, pageSurface, page } = input;
 
   // "mcpx-admin-mt2.lunar.dev" -> { kind: "tenant", surface: "admin",
-  // accountId: "mt2" }. `parse` ignores a port and lower-cases the host.
+  // accountDnsLabel: "mt2" }. `parse` ignores a port and lower-cases the host.
   const parsed = scheme.parse(page.host);
 
   // Refuse a host that names no tenant, or names a tenant on another surface:
@@ -86,14 +86,14 @@ export function siblingOrigins(
   if (parsed.kind !== "tenant" || parsed.surface !== pageSurface) {
     return { kind: "unknown-page-host", host: page.host };
   }
-  const { accountId } = parsed;
+  const { accountDnsLabel } = parsed;
 
   const originOf = (surface: TenantSurface): string =>
-    `${page.protocol}//${scheme.render({ surface, accountId })}`;
+    `${page.protocol}//${scheme.render({ surface, accountId: accountDnsLabel })}`;
 
   return {
     kind: "tenant",
-    accountId,
+    accountDnsLabel,
     origins: {
       admin: originOf("admin"),
       app: originOf("app"),

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { toAccountDnsLabel } from "@aigw/core/tenancy";
 import {
   buildHostScheme,
   HostTemplates,
@@ -47,7 +48,7 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse(host)).toEqual({
         kind: "tenant",
         surface,
-        accountId: "acme",
+        accountDnsLabel: "acme",
       });
     });
 
@@ -55,7 +56,7 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse("acme.aigateway.example.com")).toEqual({
         kind: "tenant",
         surface: "router",
-        accountId: "acme",
+        accountDnsLabel: "acme",
       });
     });
 
@@ -63,12 +64,12 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse("admin-acme-eu-1.aigateway.example.com")).toEqual({
         kind: "tenant",
         surface: "admin",
-        accountId: "acme-eu-1",
+        accountDnsLabel: "acme-eu-1",
       });
       expect(scheme.parse("acme-eu-1.aigateway.example.com")).toEqual({
         kind: "tenant",
         surface: "router",
-        accountId: "acme-eu-1",
+        accountDnsLabel: "acme-eu-1",
       });
     });
 
@@ -78,7 +79,7 @@ describe("a scheme with a prefix per surface", () => {
       ).toEqual({
         kind: "tenant",
         surface: "admin",
-        accountId: "flowautomation-zqchdq",
+        accountDnsLabel: "flowautomation-zqchdq",
       });
     });
 
@@ -89,7 +90,7 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse(host)).toEqual({
         kind: "tenant",
         surface: "admin",
-        accountId: "acme",
+        accountDnsLabel: "acme",
       });
     });
 
@@ -97,7 +98,7 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse("application.aigateway.example.com")).toEqual({
         kind: "tenant",
         surface: "router",
-        accountId: "application",
+        accountDnsLabel: "application",
       });
     });
 
@@ -105,7 +106,7 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse("admin--acme.aigateway.example.com")).toEqual({
         kind: "tenant",
         surface: "router",
-        accountId: "admin--acme",
+        accountDnsLabel: "admin--acme",
       });
     });
 
@@ -162,28 +163,41 @@ describe("a scheme with a prefix per surface", () => {
       expect(scheme.parse(host)).toEqual({
         kind: "tenant",
         surface: "admin",
-        accountId: "acme",
+        accountDnsLabel: "acme",
       });
     });
   });
 
   describe("isAddressableAccountId", () => {
-    it.each(["admin-acme", "app-acme", "auth-acme", "ui-acme", "ADMIN-acme"])(
-      "refuses %s, which would be read as a surface",
-      (accountId) => {
-        expect(scheme.isAddressableAccountId(accountId)).toBe(false);
-      },
-    );
+    it.each([
+      "admin-acme",
+      "app-acme",
+      "auth-acme",
+      "ui-acme",
+      "ADMIN-acme",
+      "admin_acme",
+      "app_acme",
+      "auth_acme",
+      "ui_acme",
+    ])("refuses %s, which would be read as a surface", (accountId) => {
+      expect(scheme.isAddressableAccountId(accountId)).toBe(false);
+    });
 
-    it.each(["ac_me", "-acme", "acme-", "", "acme.eu", "acme@evil.com"])(
-      "refuses %j, which is no valid host label",
-      (accountId) => {
-        expect(scheme.isAddressableAccountId(accountId)).toBe(false);
-      },
-    );
+    it.each([
+      "_acme",
+      "acme_",
+      "-acme",
+      "acme-",
+      "",
+      "acme.eu",
+      "acme@evil.com",
+    ])("refuses %j, which is no valid host label", (accountId) => {
+      expect(scheme.isAddressableAccountId(accountId)).toBe(false);
+    });
 
     it.each([
       "acme",
+      "ac_me",
       "flowautomation-ZQCHDQ",
       "application",
       "administrator",
@@ -207,7 +221,7 @@ it("reads back a host rendered from a template ending in a DNS root dot", () => 
   expect(scheme.parse(host)).toEqual({
     kind: "tenant",
     surface: "admin",
-    accountId: "acme",
+    accountDnsLabel: "acme",
   });
 });
 
@@ -238,12 +252,12 @@ describe("a nested scheme (surface as a label after the tenant)", () => {
     expect(scheme.parse("acme.admin.example.com")).toEqual({
       kind: "tenant",
       surface: "admin",
-      accountId: "acme",
+      accountDnsLabel: "acme",
     });
     expect(scheme.parse("acme.example.com")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "acme",
+      accountDnsLabel: "acme",
     });
   });
 
@@ -252,14 +266,14 @@ describe("a nested scheme (surface as a label after the tenant)", () => {
     expect(scheme.parse("admin-acme.example.com")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "admin-acme",
+      accountDnsLabel: "admin-acme",
     });
   });
 
   it("refuses what this layout cannot address, and no more", () => {
     expect(scheme.isAddressableAccountId("admin-acme")).toBe(true);
     expect(scheme.isAddressableAccountId("admin")).toBe(true);
-    expect(scheme.isAddressableAccountId("ac_me")).toBe(false);
+    expect(scheme.isAddressableAccountId("acme.eu")).toBe(false);
   });
 });
 
@@ -279,10 +293,14 @@ describe("a surface whose host can read as another surface's", () => {
       scheme.parse(
         scheme.render({ surface: "router", accountId: "admin-acme" }),
       ),
-    ).toEqual({ kind: "tenant", surface: "router", accountId: "admin-acme" });
+    ).toEqual({
+      kind: "tenant",
+      surface: "router",
+      accountDnsLabel: "admin-acme",
+    });
     expect(
       scheme.parse(scheme.render({ surface: "ui", accountId: "admin-acme" })),
-    ).toEqual({ kind: "tenant", surface: "admin", accountId: "acme" });
+    ).toEqual({ kind: "tenant", surface: "admin", accountDnsLabel: "acme" });
     expect(scheme.isAddressableAccountId("admin-acme")).toBe(false);
   });
 });
@@ -300,12 +318,12 @@ describe("an environment prefix joined with a dash", () => {
     expect(scheme.parse("sandbox-admin-acme.example.com")).toEqual({
       kind: "tenant",
       surface: "admin",
-      accountId: "acme",
+      accountDnsLabel: "acme",
     });
     expect(scheme.parse("sandbox-acme.example.com")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "acme",
+      accountDnsLabel: "acme",
     });
   });
 
@@ -313,7 +331,7 @@ describe("an environment prefix joined with a dash", () => {
     expect(scheme.parse("sandbox-acme-eu-1.example.com")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "acme-eu-1",
+      accountDnsLabel: "acme-eu-1",
     });
   });
 
@@ -337,7 +355,7 @@ describe("the GCP sandbox scheme", () => {
     expect(scheme.parse("mcpx-webserver-mt1.lunar.dev")).toEqual({
       kind: "tenant",
       surface: "app",
-      accountId: "mt1",
+      accountDnsLabel: "mt1",
     });
   });
 
@@ -345,12 +363,12 @@ describe("the GCP sandbox scheme", () => {
     expect(scheme.parse("mcpx-mt1.lunar.dev")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "mt1",
+      accountDnsLabel: "mt1",
     });
     expect(scheme.parse("mcpx-mt2.lunar.dev")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "mt2",
+      accountDnsLabel: "mt2",
     });
   });
 
@@ -372,11 +390,11 @@ describe("the Boomi scheme", () => {
   it("reads the surface and account id under the install's domain", () => {
     expect(
       scheme.parse("admin-acme.aigateway.lunar-pipeline.boomi.com"),
-    ).toEqual({ kind: "tenant", surface: "admin", accountId: "acme" });
+    ).toEqual({ kind: "tenant", surface: "admin", accountDnsLabel: "acme" });
     expect(scheme.parse("acme.aigateway.lunar-pipeline.boomi.com")).toEqual({
       kind: "tenant",
       surface: "router",
-      accountId: "acme",
+      accountDnsLabel: "acme",
     });
   });
 
@@ -393,6 +411,7 @@ describe("round trip", () => {
     "Acme",
     "acme-eu-1",
     "flowautomation-ZQCHDQ",
+    "boomi_employee_parent-QMFKYW",
     "application",
     "administrator",
     "a",
@@ -421,7 +440,7 @@ describe("round trip", () => {
       expect(scheme.parse(host)).toEqual({
         kind: "tenant",
         surface,
-        accountId: accountId.toLowerCase(),
+        accountDnsLabel: toAccountDnsLabel(accountId),
       });
     });
   });

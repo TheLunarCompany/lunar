@@ -3,6 +3,7 @@ import {
   isHostTemplate,
   isTenantHostname,
   TENANT_TOKEN,
+  toAccountDnsLabel,
 } from "@aigw/core/tenancy";
 import { z } from "zod";
 
@@ -15,9 +16,9 @@ export const SURFACES = ["admin", "app", "auth", "ui", "router"] as const;
 
 export type TenantSurface = (typeof SURFACES)[number];
 
-// What a host names. `accountId` is in lowercase, as it appears in the host.
+// What a host names. `accountDnsLabel` is `toAccountDnsLabel` of the account id, which can't be read back from it.
 export type ParsedHost =
-  | { kind: "tenant"; surface: TenantSurface; accountId: string }
+  | { kind: "tenant"; surface: TenantSurface; accountDnsLabel: string }
   | { kind: "unknown" };
 
 export interface RenderHostInput {
@@ -26,7 +27,7 @@ export interface RenderHostInput {
 }
 
 // A template is the install's own hostname for a surface, with one `{tenant}`
-// where the account id (a DNS label) goes, e.g.
+// where the account's DNS label goes, e.g.
 // `admin-{tenant}.aigateway.example.com`.
 const hostTemplateSchema = z.string().refine(isHostTemplate, {
   message:
@@ -52,7 +53,7 @@ export interface HostScheme {
 
 interface Matcher {
   surface: TenantSurface;
-  // Matches the whole hostname, with the account id as its one capture group.
+  // Matches the whole hostname, with the account's DNS label as its one capture group.
   pattern: RegExp;
 }
 
@@ -60,12 +61,12 @@ interface Matcher {
  * Pure function - no I/O.
  *
  * Builds the reader and writer of how a tenant is addressed from the host
- * templates. `parse` returns the surface and the account id (lowercase) a
- * host names, or `unknown` for IPs, single-label hosts, and anything no
- * template matches. `render` puts the account id into the surface's template
- * and returns a lowercase hostname, with no scheme or port.
- * `isAddressableAccountId` is true when every surface's host reads back as
- * the account id; `render` only reads back for such an id.
+ * templates. `parse` returns the surface and the account's DNS label a host names,
+ * or `unknown` for IPs, single-label hosts, and anything no template matches.
+ * `render` puts the account's DNS label into the surface's template and returns a
+ * lowercase hostname, with no scheme or port. `isAddressableAccountId` is true
+ * when every surface's host reads back as the account's DNS label; `render` only
+ * reads back for such an id.
  */
 export function buildHostScheme(templates: HostTemplates): HostScheme {
   const matchers = SURFACES.map((surface) =>
@@ -80,16 +81,19 @@ export function buildHostScheme(templates: HostTemplates): HostScheme {
       return { kind: "unknown" };
     }
     for (const { surface, pattern } of matchers) {
-      const accountId = pattern.exec(hostname)?.[1];
-      if (accountId) {
-        return { kind: "tenant", surface, accountId };
+      const accountDnsLabel = pattern.exec(hostname)?.[1];
+      if (accountDnsLabel) {
+        return { kind: "tenant", surface, accountDnsLabel };
       }
     }
     return { kind: "unknown" };
   }
 
   function render({ surface, accountId }: RenderHostInput): string {
-    return templates[surface].replace(TENANT_TOKEN, accountId).toLowerCase();
+    return templates[surface].replace(
+      TENANT_TOKEN,
+      toAccountDnsLabel(accountId),
+    );
   }
 
   function isAddressableAccountId(accountId: string): boolean {
@@ -98,7 +102,7 @@ export function buildHostScheme(templates: HostTemplates): HostScheme {
       return (
         parsed.kind === "tenant" &&
         parsed.surface === surface &&
-        parsed.accountId === accountId.toLowerCase()
+        parsed.accountDnsLabel === toAccountDnsLabel(accountId)
       );
     });
   }

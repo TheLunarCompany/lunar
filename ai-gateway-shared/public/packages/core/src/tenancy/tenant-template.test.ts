@@ -4,10 +4,21 @@ import {
   compileTenantTemplate,
   isHostTemplate,
   isTenantHostname,
+  toAccountDnsLabel,
 } from "./tenant-template.js";
 
 const TEMPLATE = "https://auth-{tenant}.example.com/callback";
 const ACME = TEMPLATE.replace("{tenant}", "acme");
+
+describe("toAccountDnsLabel", () => {
+  it.each([
+    ["boomi_employee_parent-QMFKYW", "boomi-employee-parent-qmfkyw"],
+    ["flowautomation-ZQCHDQ", "flowautomation-zqchdq"],
+    ["acme", "acme"],
+  ])("writes %s as %s", (accountId, label) => {
+    expect(toAccountDnsLabel(accountId)).toBe(label);
+  });
+});
 
 describe("compileTenantTemplate", () => {
   const pattern = compileTenantTemplate(TEMPLATE);

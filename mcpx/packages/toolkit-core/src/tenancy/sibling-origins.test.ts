@@ -32,7 +32,7 @@ describe("siblingOrigins", () => {
         pageSurface: "admin",
         page: { protocol: "https:", host: "mcpx-admin-mt2.lunar.dev" },
       }),
-    ).toEqual({ kind: "tenant", accountId: "mt2", origins: MT2_ORIGINS });
+    ).toEqual({ kind: "tenant", accountDnsLabel: "mt2", origins: MT2_ORIGINS });
   });
 
   // A user opens the MCPX UI at https://mcpx-ui-mt2.lunar.dev. Same tenant,
@@ -44,7 +44,7 @@ describe("siblingOrigins", () => {
         pageSurface: "ui",
         page: { protocol: "https:", host: "mcpx-ui-mt2.lunar.dev" },
       }),
-    ).toEqual({ kind: "tenant", accountId: "mt2", origins: MT2_ORIGINS });
+    ).toEqual({ kind: "tenant", accountDnsLabel: "mt2", origins: MT2_ORIGINS });
   });
 
   // A page on plain http with a port, e.g. a local test setup. Its sibling
@@ -58,7 +58,7 @@ describe("siblingOrigins", () => {
     });
     expect(result).toMatchObject({
       kind: "tenant",
-      accountId: "mt1",
+      accountDnsLabel: "mt1",
       origins: { app: "http://mcpx-webserver-mt1.lunar.dev" },
     });
   });
@@ -72,7 +72,7 @@ describe("siblingOrigins", () => {
         pageSurface: "admin",
         page: { protocol: "https:", host: "MCPX-ADMIN-MT2.lunar.dev" },
       }),
-    ).toEqual({ kind: "tenant", accountId: "mt2", origins: MT2_ORIGINS });
+    ).toEqual({ kind: "tenant", accountDnsLabel: "mt2", origins: MT2_ORIGINS });
   });
 
   // The Admin UI opened at an address that is not an Admin UI address of any
