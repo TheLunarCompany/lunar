@@ -238,7 +238,7 @@ describe("polled reads and write notifications", () => {
   });
 });
 
-describe("checkServerSignIn", () => {
+describe("sign-in and token expiry checks", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
@@ -263,6 +263,23 @@ describe("checkServerSignIn", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "https://mcpx.example/auth/check/my%20server",
+      { method: "POST", credentials: "include" },
+    );
+    expect(writes).toBe(0);
+  });
+
+  it("asks MCPX to check token expiry without reporting a write", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    let writes = 0;
+    const stop = onApiWrite(() => {
+      writes += 1;
+    });
+
+    await apiClient.checkTokenExpiry();
+    stop();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://mcpx.example/auth/check-expiry",
       { method: "POST", credentials: "include" },
     );
     expect(writes).toBe(0);

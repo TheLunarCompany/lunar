@@ -40,6 +40,10 @@ class FakeServer {
   fetch: typeof fetch = async (input, init = {}) => {
     const { pathname } = new URL(String(input), "http://mcpx.test");
     const method = init.method ?? "GET";
+    // Sent on every poll, and not a write.
+    if (pathname.endsWith("/auth/check-expiry")) {
+      return new Response(null, { status: 204 });
+    }
     if (method !== "GET") {
       // A delete is slow enough for the refetch after the permission write to land.
       await wait(method === "DELETE" ? 200 : STEP_MS);

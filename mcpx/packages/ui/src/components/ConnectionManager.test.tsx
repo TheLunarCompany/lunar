@@ -6,7 +6,12 @@ import type { AuthContextValue } from "@/contexts/auth-types";
 import { mcpxStore } from "@/store/mcpx";
 import { ConnectionManager } from "./ConnectionManager";
 
-const POLLED_PATHS = ["/app-config", "/identity", "/system-state"];
+const POLLED_PATHS = [
+  "/app-config",
+  "/check-expiry",
+  "/identity",
+  "/system-state",
+];
 
 const RESPONSES: Record<string, unknown> = {
   "/app-config": {

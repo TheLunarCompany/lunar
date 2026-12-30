@@ -13,7 +13,11 @@ export const MCPX_SNAPSHOT_QUERY_KEY = ["mcpx-snapshot"] as const;
 
 export type PollClient = Pick<
   typeof apiClient,
-  "getSystemState" | "checkServerSignIn" | "getAppConfig" | "getIdentity"
+  | "getSystemState"
+  | "checkServerSignIn"
+  | "checkTokenExpiry"
+  | "getAppConfig"
+  | "getIdentity"
 >;
 
 // MCPX checks a sign-in only when asked. Not awaited: a later poll shows the
@@ -29,6 +33,13 @@ function checkPendingSignIns(params: {
       console.warn(`Sign-in check failed for ${server.name}`, error);
     });
   }
+}
+
+// Same as above: MCPX has no timer, so an expired server shows on a later poll.
+function checkTokenExpiry(client: PollClient): void {
+  client.checkTokenExpiry().catch((error: unknown) => {
+    console.warn("Token expiry check failed", error);
+  });
 }
 
 // Feeds the MCPX store and the identity cache. Polling pauses in a hidden tab and
@@ -47,6 +58,7 @@ export function useMcpxPolling(client: PollClient = apiClient): void {
         client.getAppConfig(),
       ]);
       checkPendingSignIns({ client, systemState });
+      checkTokenExpiry(client);
       return { systemState, appConfig };
     },
     refetchInterval: POLL_INTERVAL_MS,

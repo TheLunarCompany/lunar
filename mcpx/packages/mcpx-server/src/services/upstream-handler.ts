@@ -8,7 +8,8 @@ import { normalizeServerName } from "@mcpx/toolkit-core/data";
 //   - ReconnectScheduler: reconnectQueue + backoff, behind an injected clock.
 //   - ClientStore: _clientsByService + lookups + listChanged subscriptions.
 //   - CapabilitySync: performSync, refreshClientCapability, kickoffPromptMessagesFetch.
-//   - AuthRecovery: executeWithAuthRetry, handleAuthFailure, checkTokenExpiry.
+//   - AuthRecovery: executeWithAuthRetry, handleAuthFailure,
+//     markExpiredServersPendingAuth.
 //   - Pass ENABLE_PROMPT_CAPABILITY/READ_TARGET_SERVERS_FROM_FILE via config
 //     instead of reading env inline.
 import { makeError, stringifyEq } from "@aigw/core/data";
@@ -149,7 +150,6 @@ export class UpstreamHandler
   private _clientsByService: Map<string, TargetClient> = new Map();
   private targetServers: TargetServer[] = [];
   private initialized = false;
-  private tokenExpiryInterval: NodeJS.Timeout | null = null;
   private postChangeHooks = new Map<
     string,
     (servers: TargetServer[]) => void
@@ -333,7 +333,6 @@ export class UpstreamHandler
       count: this._clientsByService.size,
     });
     this.initialized = true;
-    this.startTokenExpiryMonitor();
     this.catalogManager.subscribe(() => this.onCatalogChange());
 
     // Refresh on toolExtensions change — upstream won't notify since
@@ -481,11 +480,6 @@ export class UpstreamHandler
 
     this._watchdog.shutdown();
 
-    if (this.tokenExpiryInterval) {
-      clearInterval(this.tokenExpiryInterval);
-      this.tokenExpiryInterval = null;
-    }
-
     for (const map of Object.values(this.listChangedUnsubscribers)) {
       for (const unsub of map.values()) unsub();
       map.clear();
@@ -569,6 +563,40 @@ export class UpstreamHandler
     const { serviceName, method, action } = props;
     const client = this.requireConnectedClient(serviceName);
     return this.executeWithAuthRetry(client, method, action);
+  }
+
+  // Moves connected servers that need a new sign-in to pending-auth. Reads stored
+  // tokens only: no upstream call, no refresh.
+  async markExpiredServersPendingAuth(): Promise<void> {
+    await Promise.all(
+      Array.from(this._clientsByService.values())
+        .filter(isConnected)
+        .filter(hasRemoteTargetServer)
+        .map(async (client) => {
+          try {
+            if (await this.isTokenExpired(client)) {
+              await this.transitionClientToExpired(client);
+            }
+          } catch (error) {
+            this.logger.error("Token expiry check failed", {
+              name: client.targetServer.name,
+              error: loggableError(error),
+            });
+          }
+        }),
+    );
+  }
+
+  private async isTokenExpired(
+    client: ConnectedTargetClient,
+  ): Promise<boolean> {
+    return (
+      hasRemoteTargetServer(client) &&
+      this.isOAuthServer(client.targetServer.name) &&
+      (await this.oauthConnectionHandler.isTokenExpiredForServer(
+        client.targetServer,
+      ))
+    );
   }
 
   // Throws TokenExpiredError for OAuth pending-auth (agent signal to re-auth),
@@ -1200,6 +1228,8 @@ export class UpstreamHandler
   ): Promise<PingOutcome> {
     const client = this.getConnectedClientByName(name);
     if (!client) return "no-signal";
+    // It would only get a 401, which says nothing about liveness.
+    if (await this.isTokenExpired(client)) return "no-signal";
     return client.extendedClient.isAlive(timeoutMs);
   }
 
@@ -1553,41 +1583,6 @@ export class UpstreamHandler
     return null;
   }
 
-  private startTokenExpiryMonitor(): void {
-    const TOKEN_EXPIRY_CHECK_INTERVAL_MS = 30_000;
-    this.tokenExpiryInterval = setInterval(() => {
-      this.checkTokenExpiry().catch((error) => {
-        this.logger.error("Token expiry check failed", {
-          error: loggableError(error),
-        });
-      });
-    }, TOKEN_EXPIRY_CHECK_INTERVAL_MS).unref();
-  }
-
-  private async checkTokenExpiry(): Promise<void> {
-    const clients = Array.from(this._clientsByService.values()).filter(
-      (client): client is RemoteConnectedTargetClient =>
-        isConnected(client) &&
-        this.isOAuthServer(client.targetServer.name) &&
-        hasRemoteTargetServer(client),
-    );
-
-    const results = await Promise.all(
-      clients.map(async (client) => ({
-        client,
-        expired: await this.oauthConnectionHandler.isTokenExpiredForServer(
-          client.targetServer,
-        ),
-      })),
-    );
-
-    await Promise.all(
-      results
-        .filter(({ expired }) => expired)
-        .map(({ client }) => this.transitionClientToExpired(client)),
-    );
-  }
-
   private async transitionToPendingAuth(
     targetServer: RemoteTargetServer,
   ): Promise<PendingAuthTargetClient> {
@@ -1612,6 +1607,11 @@ export class UpstreamHandler
         error: loggableError(closeError),
       });
     });
+    // A sign-in may have replaced the client meanwhile; keep the new one.
+    const current = this._clientsByService.get(
+      normalizeServerName(client.targetServer.name),
+    );
+    if (current !== client) return;
     await this.transitionToPendingAuth(client.targetServer);
   }
 

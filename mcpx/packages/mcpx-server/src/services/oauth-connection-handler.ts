@@ -939,7 +939,7 @@ export class OAuthConnectionHandler {
 
   /**
    * Returns true if the server's stored token is expired or missing.
-   * Used by the background expiry monitor.
+   * Reads the stored token only: no upstream call, no refresh.
    */
   async isTokenExpiredForServer(
     targetServer: RemoteTargetServer,

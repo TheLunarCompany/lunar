@@ -214,12 +214,20 @@ class ApiClient {
     });
   }
 
-  // Not a write: a write refetches the state, and every refetch checks again.
+  // Not writes: a write refetches the state, and every refetch checks again.
   async checkServerSignIn(serverName: string): Promise<void> {
-    const response = await fetch(
-      `${this.baseUrl}/auth/check/${encodeURIComponent(serverName)}`,
-      { method: "POST", credentials: "include" },
-    );
+    return this.postCheck(`/auth/check/${encodeURIComponent(serverName)}`);
+  }
+
+  async checkTokenExpiry(): Promise<void> {
+    return this.postCheck("/auth/check-expiry");
+  }
+
+  private async postCheck(endpoint: string): Promise<void> {
+    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+      method: "POST",
+      credentials: "include",
+    });
     if (!response.ok) throw await getApiError(response);
   }
 

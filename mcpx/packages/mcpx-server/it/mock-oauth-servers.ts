@@ -56,6 +56,8 @@ export interface MockOAuthServers {
   holdNextMcpRequest: (method: string) => RequestHold;
   getMcpFault: () => McpFault | undefined;
   mcpRequests: { count: number };
+  // Every HTTP request to either server, authenticated or not.
+  httpRequests: { count: number };
   stop: () => Promise<void>;
 }
 
@@ -108,6 +110,7 @@ function s256(verifier: string): string {
 export async function startMockOAuthServers(props: {
   rotate: boolean;
   accessTokenTtlMs: number;
+  issueRefreshTokens?: boolean;
   staticClients?: OAuthClientInformationFull[];
   scopesSupported?: string[];
   rejectAuthorization?: "prompt" | "always";
@@ -115,11 +118,17 @@ export async function startMockOAuthServers(props: {
   port?: number;
   deviceIntervalSeconds?: number;
 }): Promise<MockOAuthServers> {
-  const { rotate, accessTokenTtlMs, staticClients = [] } = props;
+  const {
+    rotate,
+    accessTokenTtlMs,
+    issueRefreshTokens = true,
+    staticClients = [],
+  } = props;
   const refreshes: RefreshCounts = { ok: 0, reused: 0, unknown: 0, failed: 0 };
   const failures = { pending: 0 };
   const mcpFault: { current?: McpFault } = {};
   const mcpRequests = { count: 0 };
+  const httpRequests = { count: 0 };
   const mcpHolds = new Map<string, (() => Promise<void>)[]>();
   const clients = new Map<string, OAuthClientInformationFull>(
     staticClients.map((client) => [client.client_id, client]),
@@ -137,18 +146,19 @@ export async function startMockOAuthServers(props: {
   }): OAuthTokens => {
     const { family, keepRefreshToken } = props;
     const accessToken = randomBytes(16).toString("hex");
-    const refreshToken = keepRefreshToken ?? randomBytes(16).toString("hex");
     accessTokens.set(accessToken, {
       family,
       expiresAtMs: Date.now() + accessTokenTtlMs,
     });
-    refreshTokens.set(refreshToken, { family, used: false });
-    return {
+    const tokens: OAuthTokens = {
       access_token: accessToken,
       token_type: "bearer",
       expires_in: accessTokenTtlMs / 1000,
-      refresh_token: refreshToken,
     };
+    if (!issueRefreshTokens) return tokens;
+    const refreshToken = keepRefreshToken ?? randomBytes(16).toString("hex");
+    refreshTokens.set(refreshToken, { family, used: false });
+    return { ...tokens, refresh_token: refreshToken };
   };
 
   const revokeFamily = (family: string): void => {
@@ -157,6 +167,10 @@ export async function startMockOAuthServers(props: {
   };
 
   const app = express();
+  app.use((_req, _res, next) => {
+    httpRequests.count += 1;
+    next();
+  });
   const httpServer = createServer(app);
   await new Promise<void>((resolve) =>
     httpServer.listen(props.port ?? 0, resolve),
@@ -420,6 +434,7 @@ export async function startMockOAuthServers(props: {
       return hold;
     },
     mcpRequests,
+    httpRequests,
     stop: async () => {
       if (!httpServer.listening) return;
       httpServer.closeAllConnections();

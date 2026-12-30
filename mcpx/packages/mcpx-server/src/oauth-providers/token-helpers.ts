@@ -40,6 +40,6 @@ export function applyExpiryPolicy({
     logger.info("Tokens expired, no refresh token available", { serverName });
     return undefined;
   }
-  logger.info("Access token expired, refresh token available", { serverName });
+  logger.debug("Access token expired, refresh token available", { serverName });
   return stored;
 }

@@ -66,6 +66,8 @@ class FakePollClient implements PollClient {
   targetServers: { name: string; state: { type: string } }[] = [];
   checkedServers: string[] = [];
   signInCheckError: Error | null = null;
+  expiryChecks = 0;
+  expiryCheckError: Error | null = null;
   yaml = configYaml("initial");
   private configGate: Promise<void> | null = null;
 
@@ -108,6 +110,11 @@ class FakePollClient implements PollClient {
   async checkServerSignIn(serverName: string): Promise<void> {
     this.checkedServers.push(serverName);
     if (this.signInCheckError) throw this.signInCheckError;
+  }
+
+  async checkTokenExpiry(): Promise<void> {
+    this.expiryChecks += 1;
+    if (this.expiryCheckError) throw this.expiryCheckError;
   }
 
   async getAppConfig(): Promise<SerializedAppConfig> {
@@ -218,6 +225,25 @@ describe("useMcpxPolling", () => {
     expect(client.checkedServers).toEqual(["github", "github"]);
     expect(client.calls.systemState).toBe(2);
     expect(mcpxStore.getState().systemState?.targetServers).toHaveLength(1);
+  });
+
+  it("asks for a token expiry check on every poll", async () => {
+    await mount();
+    expect(client.expiryChecks).toBe(1);
+
+    await advance(5000);
+    expect(client.expiryChecks).toBe(2);
+  });
+
+  it("keeps polling normally when a token expiry check fails", async () => {
+    client.expiryCheckError = new Error("network");
+
+    await mount();
+    await advance(5000);
+
+    expect(client.expiryChecks).toBe(2);
+    expect(client.calls.systemState).toBe(2);
+    expect(mcpxStore.getState().isConnected).toBe(true);
   });
 
   it("stops while the tab is hidden and refetches on return", async () => {

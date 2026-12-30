@@ -583,6 +583,13 @@ export function buildControlPlaneRouter(
     res.status(204).end();
   });
 
+  router.post("/auth/check-expiry", authGuard, (_req, res) => {
+    // Not awaited: a slow Hub must not hold the request. A later poll of the
+    // state shows the result.
+    void services.upstreamHandler.markExpiredServersPendingAuth();
+    res.status(204).end();
+  });
+
   router.post("/auth/initiate/:name", authGuard, async (req, res) => {
     const name = req.params["name"];
     if (!name) {

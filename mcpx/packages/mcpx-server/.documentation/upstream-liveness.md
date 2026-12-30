@@ -42,6 +42,7 @@ Key files: `src/services/upstream-watchdog.ts` (counter, ping loop, `reportSucce
    An HTTP 429 is an answer too: the server is throttling us, not gone, so it resets the counter like an `ProtocolError`.
 2. **`null` is not the only non-failure ping result.** `isAlive` returns `"no-signal"` when the server answered ping with `-32601` (method not found) or when no client is connected. The watchdog must skip it. Treating it as success wiped the tool-call failures on every ping tick and kept a dead ping-less server `connected` forever. `it/upstream-liveness.it.test.ts` covers this.
    A malformed ping body and an HTTP 429 lead to `"no-signal"` the same way. The ping that discovers it returns `null`.
+   `pingServer` also returns `"no-signal"`, without sending the ping, for an OAuth server whose token expired with no refresh token. Such pings got 401s that marked the server `connection-failed` and overwrote the PKCE verifier of a sign-in in progress. The skip changes no state: the next tool call or `POST /auth/check-expiry` (sent on every UI poll) moves the server to `pending-auth`.
 3. **Servers without ping support are still watched.** They are registered with a no-op ping stopper so reported tool calls keep counting. This is what PR #2887 wanted: such servers must still reconnect.
 4. **`isTransportError` is broad on purpose.** Any `Error` that is not an `ProtocolError`, so aborts and Zod failures count too. Harmless now that it only ticks a counter.
    The exceptions are a 429 (an answer, rule 1) and a request timeout (rule 1).
@@ -82,6 +83,7 @@ not only token reads. Removing that trigger is AIGW-449.
 | #3423, GAT-165 (Sep 2026) | Tool-call outcomes feed the same counter; `PingOutcome`; shutdown flag                                                                           |
 | #3656 AIGW-337 (Oct 2026) | HTTP 429 counts as an answer. Ping stops after the first 429, so pings stop using the upstream's rate-limit quota                                |
 | #3683 AIGW-356 (Nov 2026) | A 429 on connect sends an OAuth server to pending-auth, no timer. Retries spent the shared per-user quota and the status was dropped             |
+| AIGW-850 (Dec 2026)       | The 30s token expiry timer is gone, so pings skip a server whose token expired with no refresh token                                             |
 
 ## Known debt
 

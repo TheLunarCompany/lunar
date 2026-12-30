@@ -184,11 +184,13 @@ async function setup(props: {
   const safeTryWithExistingTokens = scriptedAsync<ExistingTokensResult>();
   const resolveExistingAuth = scriptedAsync<ExistingAuthVerdict>();
   const completeOAuth = scriptedAsync<ExtendedClientI>();
+  const isTokenExpired = scriptedAsync<boolean>();
+  isTokenExpired.resolves(false);
   const oauthConnectionHandler = {
     isOAuthServer: () => props.isOAuth,
     hasCatalogItemOAuth: () => false,
     hasStaticOAuthForUrl: () => false,
-    isTokenExpiredForServer: async () => false,
+    isTokenExpiredForServer: isTokenExpired.call,
     safeTryWithExistingTokens: safeTryWithExistingTokens.call,
     resolveExistingAuth: resolveExistingAuth.call,
     getServerNameByState: () =>
@@ -238,12 +240,13 @@ async function setup(props: {
     safeTryWithExistingTokens,
     resolveExistingAuth,
     completeOAuth,
+    isTokenExpired,
     stateOf: (): string | undefined =>
       handler.clientsByService.get(SERVER_NAME)?._state,
   };
 }
 
-describe("UpstreamHandler rate limit handling", () => {
+describe("UpstreamHandler", () => {
   let handlers: UpstreamHandler[];
 
   beforeEach(() => {
@@ -319,6 +322,83 @@ describe("UpstreamHandler rate limit handling", () => {
     catalog.notify();
     await jest.advanceTimersByTimeAsync(60_000);
     expect(h.stateOf()).toBe("connected");
+  });
+
+  describe("token expiry", () => {
+    it("starts no timer on initialize", async () => {
+      const h = track(await setup({ isOAuth: true }));
+
+      expect(h.baselineTimers).toBe(0);
+    });
+
+    it("moves a connected server with an expired token to pending-auth", async () => {
+      const h = track(await setup({ isOAuth: true }));
+      const closed = closeCounter();
+      h.createConnection.resolves(fakeExtendedClient({ close: closed.close }));
+      await h.handler.addClient(remoteServer);
+      h.isTokenExpired.resolves(true);
+
+      await h.handler.markExpiredServersPendingAuth();
+
+      expect(h.stateOf()).toBe("pending-auth");
+      expect(closed.count()).toBe(1);
+    });
+
+    it("keeps a server whose token is still usable connected", async () => {
+      const h = track(await setup({ isOAuth: true }));
+      h.createConnection.resolves(fakeExtendedClient());
+      await h.handler.addClient(remoteServer);
+
+      await h.handler.markExpiredServersPendingAuth();
+
+      expect(h.isTokenExpired.calls()).toBe(1);
+      expect(h.stateOf()).toBe("connected");
+    });
+
+    it("does not check a server without OAuth", async () => {
+      const h = track(await setup({ isOAuth: false }));
+      h.createConnection.resolves(fakeExtendedClient());
+      await h.handler.addClient(remoteServer);
+      h.isTokenExpired.resolves(true);
+
+      await h.handler.markExpiredServersPendingAuth();
+
+      expect(h.stateOf()).toBe("connected");
+    });
+
+    it("keeps a sign-in that finishes while the expired client is closing", async () => {
+      const h = track(await setup({ isOAuth: true }));
+      h.completeOAuth.resolves(fakeExtendedClient());
+      h.createConnection.resolves(
+        fakeExtendedClient({
+          close: async () => {
+            await h.handler.completeOAuthByState({
+              state: "state",
+              authorizationParams: { code: "code" },
+            });
+          },
+        }),
+      );
+      await h.handler.addClient(remoteServer);
+      h.isTokenExpired.resolves(true);
+
+      await h.handler.markExpiredServersPendingAuth();
+
+      expect(h.completeOAuth.calls()).toBe(1);
+      expect(h.stateOf()).toBe("connected");
+    });
+
+    it("keeps the state when the check itself fails", async () => {
+      const h = track(await setup({ isOAuth: true }));
+      h.createConnection.resolves(fakeExtendedClient());
+      await h.handler.addClient(remoteServer);
+      h.isTokenExpired.rejects(new Error("token check failed"));
+
+      await h.handler.markExpiredServersPendingAuth();
+
+      expect(h.isTokenExpired.calls()).toBe(1);
+      expect(h.stateOf()).toBe("connected");
+    });
   });
 
   describe("for an OAuth server", () => {

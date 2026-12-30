@@ -39,6 +39,8 @@ class CountingPollClient implements PollClient {
 
   checkServerSignIn: PollClient["checkServerSignIn"] = async () => {};
 
+  checkTokenExpiry: PollClient["checkTokenExpiry"] = async () => {};
+
   getAppConfig: PollClient["getAppConfig"] = async () =>
     ({ yaml: CONFIG_YAML, version: 1 }) as unknown as Awaited<
       ReturnType<PollClient["getAppConfig"]>
