@@ -10,6 +10,7 @@ const GITHUB_STATIC_OAUTH: NonNullable<StaticOAuth> = {
   providers: {
     "lunar-github": {
       authMethod: "device_flow",
+      expectedIssuer: "https://github.com/login/oauth",
       credentials: {
         clientId: { type: "envRef", envName: "GITHUB_OAUTH_CLIENT_ID" },
       },

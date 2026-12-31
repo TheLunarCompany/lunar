@@ -220,6 +220,7 @@ const effectiveClientIdOnlyCredentialsSchema = z.union([
 // Client credentials flow (traditional OAuth with client secret)
 export const clientCredentialsProviderSchema = z.object({
   authMethod: z.literal("client_credentials"),
+  expectedIssuer: z.url().optional(),
   credentials: effectiveClientCredentialsSchema,
   scopes: z.array(z.string()),
   tokenAuthMethod: z.enum([
@@ -235,6 +236,7 @@ export const clientCredentialsProviderSchema = z.object({
 // Device flow (no client secret needed, user authorizes via browser)
 const deviceFlowProviderSchema = z.object({
   authMethod: z.literal("device_flow"),
+  expectedIssuer: z.url().optional(),
   credentials: effectiveClientIdOnlyCredentialsSchema,
   scopes: z.array(z.string()),
   // Device flow specific endpoints (required for each provider)
