@@ -75,11 +75,11 @@ describe("a scheme with a prefix per surface", () => {
 
     it("lowercases the host and drops the port", () => {
       expect(
-        scheme.parse("Admin-FlowAutomation-ZQCHDQ.AIGateway.Example.com:8443"),
+        scheme.parse("Admin-Zenith-D4E5F6.AIGateway.Example.com:8443"),
       ).toEqual({
         kind: "tenant",
         surface: "admin",
-        accountDnsLabel: "flowautomation-zqchdq",
+        accountDnsLabel: "zenith-d4e5f6",
       });
     });
 
@@ -150,8 +150,8 @@ describe("a scheme with a prefix per surface", () => {
 
     it("returns a lowercase hostname", () => {
       expect(
-        scheme.render({ surface: "auth", accountId: "FlowAutomation-ZQCHDQ" }),
-      ).toBe("auth-flowautomation-zqchdq.aigateway.example.com");
+        scheme.render({ surface: "auth", accountId: "Zenith-D4E5F6" }),
+      ).toBe("auth-zenith-d4e5f6.aigateway.example.com");
     });
 
     it("fills the template for an id the scheme cannot address, without reading it back", () => {
@@ -198,7 +198,7 @@ describe("a scheme with a prefix per surface", () => {
     it.each([
       "acme",
       "ac_me",
-      "flowautomation-ZQCHDQ",
+      "zenith-D4E5F6",
       "application",
       "administrator",
       "default",
@@ -410,8 +410,8 @@ describe("round trip", () => {
     "acme",
     "Acme",
     "acme-eu-1",
-    "flowautomation-ZQCHDQ",
-    "boomi_employee_parent-QMFKYW",
+    "zenith-D4E5F6",
+    "acme_sales_team-A1B2C3",
     "application",
     "administrator",
     "a",

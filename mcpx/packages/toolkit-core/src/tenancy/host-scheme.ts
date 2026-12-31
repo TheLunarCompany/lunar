@@ -8,7 +8,7 @@ import {
 import { z } from "zod";
 
 // Browser-safe: the UIs bundle this module, so it imports nothing but zod and
-// the plain `@aigw/core/tenancy`.
+// `@aigw/core/tenancy`, which itself imports only zod.
 
 // Order matters: the first template that matches a host wins, so the router's
 // catch-all comes last.

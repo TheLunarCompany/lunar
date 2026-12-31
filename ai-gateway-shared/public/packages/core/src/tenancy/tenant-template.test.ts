@@ -12,8 +12,8 @@ const ACME = TEMPLATE.replace("{tenant}", "acme");
 
 describe("toAccountDnsLabel", () => {
   it.each([
-    ["boomi_employee_parent-QMFKYW", "boomi-employee-parent-qmfkyw"],
-    ["flowautomation-ZQCHDQ", "flowautomation-zqchdq"],
+    ["acme_sales_team-A1B2C3", "acme-sales-team-a1b2c3"],
+    ["zenith-D4E5F6", "zenith-d4e5f6"],
     ["acme", "acme"],
   ])("writes %s as %s", (accountId, label) => {
     expect(toAccountDnsLabel(accountId)).toBe(label);
@@ -107,15 +107,16 @@ describe("isTenantHostname", () => {
 });
 
 // *************************************************************************
-// * If this test fails, a file in src/tenancy imports something. The     *
-// * MCPX UIs bundle this subpath for the browser (through                 *
-// * @mcpx/toolkit-core/tenancy), and Vite only warns on a Node import, so *
-// * the UI would break at runtime with nothing red in CI.                 *
+// * If this test fails, a file in src/tenancy imports something other     *
+// * than zod or its own files. The MCPX UIs bundle this subpath for the   *
+// * browser (through @mcpx/toolkit-core/tenancy), and Vite only warns on  *
+// * a Node import, so the UI would break at runtime with nothing red in   *
+// * CI.                                                                   *
 // *                                                                       *
-// * Keep src/tenancy plain code with no imports.                          *
+// * Keep Node and server code out of src/tenancy.                         *
 // *************************************************************************
 describe("@aigw/core/tenancy", () => {
-  it("imports nothing but its own files", () => {
+  it("imports nothing but zod and its own files", () => {
     // Jest runs these tests as CommonJS, where import.meta is not available.
     const dir = __dirname;
     const sources = readdirSync(dir).filter(
@@ -128,7 +129,9 @@ describe("@aigw/core/tenancy", () => {
         ),
       ]
         .map((match) => match[1])
-        .filter((specifier) => !specifier?.startsWith("./"))
+        .filter(
+          (specifier) => specifier !== "zod/v4" && !specifier?.startsWith("./"),
+        )
         .map((specifier) => `${file}: ${specifier}`),
     );
     expect(outside).toEqual([]);

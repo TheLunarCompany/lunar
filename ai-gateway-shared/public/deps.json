@@ -3,5 +3,10 @@
     "name": "@aigw/core",
     "cmd": "npm run build --workspace=packages/core",
     "packageDir": "packages/core"
+  },
+  {
+    "name": "@aigw/redis",
+    "cmd": "npm run build --workspace=packages/redis",
+    "packageDir": "packages/redis"
   }
 ]
