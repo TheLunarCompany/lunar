@@ -1,0 +1,13 @@
+services:
+  redis-it:
+    container_name: aigw-redis-it
+    image: redis:8.2.0-alpine3.22
+    command: redis-server --save "" --appendonly no
+    ports:
+      - "6380:6379"
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 5s
+      retries: 15
