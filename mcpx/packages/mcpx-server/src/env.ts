@@ -124,7 +124,8 @@ const envSchema = z
     INSTANCE_ID: z.string(),
     // Proves the pod's tenant to the Hub; set on multi-tenant installs only.
     MCPX_RUNTIME_CREDENTIAL: z.string().optional(),
-    INSTANCE_KEY: z.string().optional(), // In enterprise mode, this would be filled in with external user id (sub)
+    MCPX_MODE: z.enum(["personal", "owner-pinned"]).default("personal"),
+    INSTANCE_KEY: z.string().optional(), // setupOwnerId of this pod in owner-pinned mode
     INSTANCE_NAME: z.string().optional(), // In enterprise mode, this would be filled in with the user's full name
     LUNAR_TELEMETRY: z.stringbool().default(true),
     LUNAR_API_KEY: z.string().default(""),
@@ -192,10 +193,18 @@ const envSchema = z
       .optional()
       .describe("JWT audience injected into hosted MCP server child processes"),
   })
-  // Add synthetic env variables:
+  .refine(
+    (parsed) =>
+      parsed.MCPX_MODE !== "owner-pinned" ||
+      Boolean(parsed.INSTANCE_KEY?.trim()),
+    {
+      path: ["INSTANCE_KEY"],
+      message: "owner-pinned mode requires INSTANCE_KEY (setupOwnerId)",
+    },
+  )
   .transform((parsed) => ({
     ...parsed,
-    IS_ENTERPRISE: !!parsed.INSTANCE_KEY,
+    IS_ENTERPRISE: parsed.MCPX_MODE !== "personal",
   }));
 
 const NON_SECRET_KEYS = [
@@ -226,6 +235,7 @@ const NON_SECRET_KEYS = [
   "CIMD_ENABLED",
   "VERSION",
   "INSTANCE_ID",
+  "MCPX_MODE",
   "INSTANCE_KEY",
   "INSTANCE_NAME",
   "LUNAR_TELEMETRY",

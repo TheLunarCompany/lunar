@@ -452,6 +452,14 @@ export class HubService {
     setupOwnerId?: string;
     label?: string;
   }): Promise<AuthStatus> {
+    if (!env.IS_ENTERPRISE) {
+      return {
+        status: "unauthenticated",
+        connectionError: new HubConnectionError(
+          "Hub connection requires enterprise mode",
+        ),
+      };
+    }
     const { setupOwnerId, label } = props;
     if (!setupOwnerId) {
       this.logger.error("Cannot connect to Hub: setupOwnerId is not provided");

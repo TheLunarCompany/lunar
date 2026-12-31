@@ -28,6 +28,16 @@ import {
   wrapInEnvelope,
 } from "@mcpx/webapp-protocol/messages";
 
+it("rejects owner-pinned startup without INSTANCE_KEY", () => {
+  expect(() =>
+    resetEnv({
+      VERSION: "test",
+      INSTANCE_ID: "test",
+      MCPX_MODE: "owner-pinned",
+    }),
+  ).toThrow("INSTANCE_KEY");
+});
+
 // Minimal test doubles for dependencies not relevant to Hub connection tests
 class StubSetupManager implements SetupManagerI {
   async applySetup() {

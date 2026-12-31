@@ -1,6 +1,5 @@
 import { systemClock } from "@aigw/core/time";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
-import path from "path";
 import { TelemetryLogger, loggableError } from "@aigw/core/logging";
 import { ConfigService } from "../config.js";
 import { env } from "../env.js";
@@ -10,22 +9,17 @@ import { ControlPlaneService } from "./control-plane-service.js";
 import { MetricRecorder } from "./metrics.js";
 import { OAuthConnectionHandler } from "./oauth-connection-handler.js";
 import { PermissionManager } from "./permissions.js";
-import {
-  FileServerConfigManager,
-  InMemoryServerConfigManager,
-  ServerConfigManager,
-} from "./server-config-manager.js";
+import type { PersonalResources } from "./personal-resources.js";
+import { InMemoryServerConfigManager } from "./server-config-manager.js";
+import { AuditLogPersistence } from "./audit-log/audit-log-persistence.js";
+import { HubAuditLogPersistence } from "./audit-log/hub-audit-log-persistence.js";
+import { HubTokenClient } from "./hub-token-client.js";
 import { SessionsManager } from "./sessions.js";
 import { SystemStateTracker } from "./system-state.js";
 import { UpstreamHandler } from "./upstream-handler.js";
 import { TargetServerConnectionFactory } from "./target-server-connection-factory.js";
 import { ConfigValidator } from "./config-validator.js";
 import { AuditLogService } from "./audit-log/audit-log-service.js";
-import {
-  AuditLogPersistence,
-  FileAuditLogPersistence,
-} from "./audit-log/audit-log-persistence.js";
-import { HubAuditLogPersistence } from "./audit-log/hub-audit-log-persistence.js";
 import { diffConfigForAudit } from "./audit-log/audit-log-diff.js";
 import { HubService } from "./hub.js";
 import { SetupManager } from "./setup-manager.js";
@@ -44,9 +38,6 @@ import {
   InternalCapabilitiesService,
   wireInternalCapabilityProvider,
 } from "./internal-capabilities-service.js";
-import { OAuthTokenStoreI } from "./oauth-token-store.js";
-import { DiskTokenStore } from "./disk-token-store.js";
-import { HubTokenClient } from "./hub-token-client.js";
 import { HubDownstreamSessionClient } from "./hub-downstream-session-client.js";
 import { CapabilityRegistry } from "./capability-registry.js";
 import {
@@ -61,6 +52,7 @@ import { runShutdownSequence, ShutdownStep } from "./shutdown-sequence.js";
 
 export interface ServicesOptions {
   hubUrl?: string;
+  personalResources: PersonalResources | undefined;
 }
 
 export class Services {
@@ -96,8 +88,9 @@ export class Services {
     config: ConfigService,
     meterProvider: MeterProvider,
     logger: TelemetryLogger,
-    options: ServicesOptions = {},
+    options: ServicesOptions,
   ) {
+    const personal = options.personalResources;
     this._config = config;
     const startupLogger = logger.child({ component: "Services" });
 
@@ -123,44 +116,32 @@ export class Services {
 
     const extendedClientBuilder = new ExtendedClientBuilder(config, logger);
 
-    const hubTokenStore: OAuthTokenStoreI = env.IS_ENTERPRISE
-      ? new HubTokenClient(() => this._hubService.getSocketAdapter(), logger)
-      : new DiskTokenStore(path.join(process.cwd(), ".mcpx", "tokens"), logger);
-
     this._oauthSessionManager = new OAuthSessionManager(
       logger.child({ component: "OAuthSessionManager" }),
-      hubTokenStore,
+      personal?.tokenStore ??
+        new HubTokenClient(() => this._hubService.getSocketAdapter(), logger),
       this._envVarManager,
       this._catalogManager,
       config.getConfig().staticOauth,
     );
     const oauthSessionManager = this._oauthSessionManager;
 
-    const serverConfigManager: ServerConfigManager = env.IS_ENTERPRISE
-      ? new InMemoryServerConfigManager()
-      : new FileServerConfigManager(
-          path.resolve(env.SERVERS_CONFIG_PATH),
-          logger.child({ component: "ServerConfigManager" }),
-        );
+    const serverConfigManager =
+      personal?.serverConfigManager ?? new InMemoryServerConfigManager();
 
     const oauthConnectionHandler = new OAuthConnectionHandler(
       oauthSessionManager,
       extendedClientBuilder,
       logger.child({ component: "OAuthConnectionHandler" }),
     );
-    const auditLogPersistence: AuditLogPersistence = env.IS_ENTERPRISE
-      ? new HubAuditLogPersistence({
-          getSocket: () => this._hubService.getSocketAdapter(),
-          waitForSocket: (params) =>
-            this._hubService.waitForSocketAdapter(params),
-          logger,
-        })
-      : new FileAuditLogPersistence(
-          env.AUDIT_LOG_DIR,
-          env.AUDIT_LOG_RETENTION_HOURS,
-          systemClock,
-          logger.child({ component: "AuditLogPersistence" }),
-        );
+    const auditLogPersistence: AuditLogPersistence =
+      personal?.auditLogPersistence ??
+      new HubAuditLogPersistence({
+        getSocket: () => this._hubService.getSocketAdapter(),
+        waitForSocket: (params) =>
+          this._hubService.waitForSocketAdapter(params),
+        logger,
+      });
 
     this._auditLogService = new AuditLogService(
       systemClock,

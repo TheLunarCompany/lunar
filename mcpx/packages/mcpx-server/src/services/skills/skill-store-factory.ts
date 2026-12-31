@@ -5,20 +5,19 @@ import { HubSocketAdapter } from "../saved-setups-client.js";
 import { HubSkillClient } from "./hub-skill-client.js";
 import { SkillCatalog, SkillStore, SkillStoreI } from "./skill-store.js";
 
-// INSTANCE_KEY is the setupOwnerId this instance authenticates to the Hub with —
-// the same identity the published stream's author field carries. Its absence
-// means personal mode: no Hub, hence no skills.
 export function buildSkillStore(
   getSocketAdapter: () => HubSocketAdapter | null,
   logger: Logger,
 ): SkillStoreI {
-  if (!env.INSTANCE_KEY) {
+  if (!env.IS_ENTERPRISE) {
     return new NoOpSkillStore();
   }
+  const setupOwnerId = env.INSTANCE_KEY;
+  if (!setupOwnerId) throw new Error("owner-pinned mode requires INSTANCE_KEY");
   return new SkillStore(
     logger,
     new HubSkillClient(getSocketAdapter, logger),
-    env.INSTANCE_KEY,
+    setupOwnerId,
   );
 }
 

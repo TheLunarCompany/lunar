@@ -108,6 +108,7 @@ const MCPX_URL = "https://mcpx-stg.lunar.dev";
 const CIMD_URL = `${MCPX_URL}${CLIENT_METADATA_PATH}`;
 
 describe("DcrOAuthProvider#applyPublishedDocument (CIMD)", () => {
+  const originalEnv = { ...process.env };
   // Touch only the keys under test; the suite's own env stays intact.
   const setEnv = (vars: Record<string, string | undefined>): void => {
     for (const [key, value] of Object.entries(vars)) {
@@ -142,17 +143,15 @@ describe("DcrOAuthProvider#applyPublishedDocument (CIMD)", () => {
     setEnv({
       VERSION: "1.0.0", // required by the env schema, unrelated to CIMD
       INSTANCE_ID: "0",
-      INSTANCE_KEY: "space-123", // IS_ENTERPRISE is derived from this
+      MCPX_MODE: "owner-pinned",
+      INSTANCE_KEY: "space-123",
       MCPX_SERVER_URL: MCPX_URL,
     });
   });
 
   afterEach(() => {
-    setEnv({
-      INSTANCE_KEY: undefined,
-      MCPX_SERVER_URL: undefined,
-      CIMD_ENABLED: undefined,
-    });
+    process.env = { ...originalEnv };
+    resetEnv({ VERSION: "test", INSTANCE_ID: "test", ...originalEnv });
   });
 
   it("uses the document when it lists this flow's callback", () => {
@@ -190,7 +189,7 @@ describe("DcrOAuthProvider#applyPublishedDocument (CIMD)", () => {
   });
 
   it("declines when not enterprise, without needing a document", () => {
-    setEnv({ INSTANCE_KEY: undefined });
+    setEnv({ MCPX_MODE: "personal", INSTANCE_KEY: undefined });
     const provider = resolve({ document: published() });
 
     expect(provider.clientMetadataUrl).toBeUndefined();

@@ -23,7 +23,7 @@ interface BatchEnvelope {
 
 jest.setTimeout(20_000);
 
-// ITs run as enterprise (.it.env sets INSTANCE_KEY), so the audit log goes to the hub.
+// ITs run as owner-pinned (.it.env sets MCPX_MODE), so the audit log goes to the hub.
 describe("Audit log through the hub", () => {
   let testHarness: ReturnType<typeof getTestHarness>;
   const originalEnv = { ...process.env };

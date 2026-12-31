@@ -1,10 +1,6 @@
 import { z } from "zod/v4";
-import {
-  ConfigService,
-  ConfigStore,
-  FileConfigStore,
-  InMemoryConfigStore,
-} from "./config.js";
+import { ConfigService, InMemoryConfigStore } from "./config.js";
+import { buildPersonalResources } from "./services/personal-resources.js";
 import { env, redactEnv } from "./env.js";
 import { buildMcpxServer } from "./server/build-server.js";
 import { Services } from "./services/services.js";
@@ -111,9 +107,9 @@ async function main(): Promise<void> {
 
   logger.telemetry.info("Starting MCPX server...");
   logger.debug("Env vars read", redactEnv(env));
-  const configStore: ConfigStore = env.IS_ENTERPRISE
-    ? new InMemoryConfigStore()
-    : new FileConfigStore(env.APP_CONFIG_PATH);
+  const personalResources = buildPersonalResources(logger);
+  const configStore =
+    personalResources?.configStore ?? new InMemoryConfigStore();
   const configLoad = configStore.load();
   if (!configLoad.success) {
     logger.error("Invalid config file", z.treeifyError(configLoad.error));
@@ -125,7 +121,9 @@ async function main(): Promise<void> {
   const meterProvider = startMetricsEndpoint(
     logger.child({ component: "Metrics" }),
   );
-  const services = new Services(configService, meterProvider, logger);
+  const services = new Services(configService, meterProvider, logger, {
+    personalResources,
+  });
   await services.initialize();
   services.systemStateTracker.setMcpxVersion(env.VERSION);
   GracefulShutdown.registerCleanup("services", () => services.shutdown());

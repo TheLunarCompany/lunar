@@ -33,6 +33,7 @@ import {
 } from "../src/server/shutdown-http.js";
 import { buildControlPlaneRouter } from "../src/server/control-plane.js";
 import { Services } from "../src/services/services.js";
+import { buildPersonalResources } from "../src/services/personal-resources.js";
 import {
   TESTKIT_SERVER_CALCULATOR,
   TESTKIT_SERVER_ECHO,
@@ -374,6 +375,7 @@ export function getTestHarness(props: TestHarnessProps = {}): TestHarness {
   const meterProvider = new MeterProvider();
   const services = new Services(config, meterProvider, testLogger, {
     hubUrl: `http://localhost:${hubPort}`,
+    personalResources: buildPersonalResources(testLogger),
   });
 
   const client = new Client({ name: "end-client", version: "1.0.0" });

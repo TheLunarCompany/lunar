@@ -35,13 +35,14 @@ function checkReturnedCatalog(
 
 describe("set-catalog integration test", () => {
   describe("non-enterprise mode (no Hub)", () => {
-    let originalInstanceKey: string | undefined;
     let harness: ReturnType<typeof getTestHarness>;
 
     beforeAll(async () => {
-      originalInstanceKey = process.env["INSTANCE_KEY"];
-      delete process.env["INSTANCE_KEY"];
-      resetEnv();
+      resetEnv({
+        ...process.env,
+        MCPX_MODE: undefined,
+        INSTANCE_KEY: "it-run",
+      });
 
       harness = getTestHarness();
       await harness.initialize();
@@ -49,14 +50,10 @@ describe("set-catalog integration test", () => {
 
     afterAll(async () => {
       await harness.shutdown();
-
-      if (originalInstanceKey !== undefined) {
-        process.env["INSTANCE_KEY"] = originalInstanceKey;
-      }
       resetEnv();
     });
 
-    it("returns backendDefaultServers when not in enterprise mode", async () => {
+    it("returns personal defaults when mode is unset despite INSTANCE_KEY", async () => {
       const response = await getCatalogServers();
       expect(response.status).toBe(200);
 

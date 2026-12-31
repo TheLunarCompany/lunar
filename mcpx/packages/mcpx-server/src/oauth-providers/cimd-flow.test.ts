@@ -117,18 +117,19 @@ const buildProvider = (
   });
 
 describe("OAuth flow against a CIMD-capable server", () => {
+  const originalEnv = { ...process.env };
   beforeEach(() => {
     process.env["VERSION"] = "1.0.0";
     process.env["INSTANCE_ID"] = "0";
+    process.env["MCPX_MODE"] = "owner-pinned";
     process.env["INSTANCE_KEY"] = "space-123";
     process.env["MCPX_SERVER_URL"] = ROUTER;
     resetEnv();
   });
 
   afterEach(() => {
-    delete process.env["INSTANCE_KEY"];
-    delete process.env["MCPX_SERVER_URL"];
-    resetEnv();
+    process.env = { ...originalEnv };
+    resetEnv({ VERSION: "test", INSTANCE_ID: "test", ...originalEnv });
   });
 
   it("authorizes with the document URL as client id, then exchanges the code", async () => {

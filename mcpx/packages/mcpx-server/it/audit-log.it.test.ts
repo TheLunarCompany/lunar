@@ -17,8 +17,8 @@ describe("Audit Log Service over", () => {
   beforeEach(async () => {
     process.env = { ...originalEnv };
     process.env["AUDIT_LOG_FLUSH_INTERVAL_IN_SEC"] = "1";
-    // Personal mode: without an instance key MCPX keeps its audit log on disk.
-    delete process.env["INSTANCE_KEY"];
+    // Personal mode keeps its audit log on disk and supports stdio.
+    process.env["MCPX_MODE"] = "personal";
     resetEnv();
     await deleteAllAuditLogFiles();
     testHarness = getTestHarness();
