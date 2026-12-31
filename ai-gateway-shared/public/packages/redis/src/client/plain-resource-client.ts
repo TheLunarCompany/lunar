@@ -1,5 +1,6 @@
 import { Logger } from "winston";
 import { InternalRedisClient } from "./builder.js";
+import { encodedItemKey, encodedItemValue } from "./encode-error.js";
 import { GetAllResponse, ScopedResource } from "../codec/resource.js";
 import type { UnindexedResourceClientI } from "./unindexed-resource-client.js";
 
@@ -26,8 +27,8 @@ export class ResourceRedisClient<K, V> implements ResourceRedisClientI<K, V> {
   ) {}
 
   async set(key: K, value: V, options?: { ttlS?: number }): Promise<void> {
-    const keyStr = this.resource.encodeItemKey(key);
-    const encodedValue = this.resource.valueCodec.encode(value);
+    const keyStr = encodedItemKey({ resource: this.resource, key });
+    const encodedValue = encodedItemValue({ resource: this.resource, value });
     const setOptions = options?.ttlS != null ? { EX: options.ttlS } : undefined;
     await this.client
       .multi()
@@ -37,7 +38,7 @@ export class ResourceRedisClient<K, V> implements ResourceRedisClientI<K, V> {
   }
 
   async get(key: K): Promise<V | null> {
-    const keyStr = this.resource.encodeItemKey(key);
+    const keyStr = encodedItemKey({ resource: this.resource, key });
     const rawString = await this.client.get(keyStr);
     if (rawString === null) {
       await this.cleanStaleItems([keyStr]);
@@ -59,7 +60,9 @@ export class ResourceRedisClient<K, V> implements ResourceRedisClientI<K, V> {
       return [];
     }
 
-    const keyStrs = keys.map((k) => this.resource.encodeItemKey(k));
+    const keyStrs = keys.map((k) =>
+      encodedItemKey({ resource: this.resource, key: k }),
+    );
     const chunkedValues = await this.fetchChunkedValues(keyStrs);
 
     const result: { key: K; value: V }[] = [];
@@ -115,12 +118,12 @@ export class ResourceRedisClient<K, V> implements ResourceRedisClientI<K, V> {
 
   async expire(key: K, props: { ttlS: number }): Promise<void> {
     const { ttlS } = props;
-    const keyStr = this.resource.encodeItemKey(key);
+    const keyStr = encodedItemKey({ resource: this.resource, key });
     await this.client.expire(keyStr, ttlS);
   }
 
   async del(key: K): Promise<void> {
-    const keyStr = this.resource.encodeItemKey(key);
+    const keyStr = encodedItemKey({ resource: this.resource, key });
     await this.client.multi().sRem(this.idxKey, keyStr).del(keyStr).exec();
   }
 

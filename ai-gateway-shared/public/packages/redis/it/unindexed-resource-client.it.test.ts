@@ -2,6 +2,7 @@ import { tenantIdSchema } from "@aigw/core/tenancy";
 import { noOpLogger } from "@aigw/core/logging";
 import { createClient } from "redis";
 import z from "zod/v4";
+import { encodedOrThrow } from "../src/client/encode-error.js";
 import { getBuilder } from "../src/client/builder.js";
 import { zodKeyCodec, zodValueCodec } from "../src/codec/codec.js";
 import { Resource } from "../src/codec/resource.js";
@@ -63,7 +64,12 @@ describe("UnindexedResourceClient", () => {
     await sessions.set(SESSION, { userId: "u1" }, { ttlS: 60 });
 
     const ttl = await lowLevelClient.ttl(
-      sessionResource.at(Keyspace.tenant(acme)).encodeItemKey(SESSION),
+      encodedOrThrow({
+        result: sessionResource
+          .at(Keyspace.tenant(acme))
+          .encodeItemKey(SESSION),
+        subject: "key",
+      }),
     );
     expect(ttl).toBeGreaterThan(0);
   });
@@ -74,7 +80,12 @@ describe("UnindexedResourceClient", () => {
     await sessions.expire(SESSION, { ttlS: 5 });
 
     const ttl = await lowLevelClient.ttl(
-      sessionResource.at(Keyspace.tenant(acme)).encodeItemKey(SESSION),
+      encodedOrThrow({
+        result: sessionResource
+          .at(Keyspace.tenant(acme))
+          .encodeItemKey(SESSION),
+        subject: "key",
+      }),
     );
     expect(ttl).toBeLessThanOrEqual(5);
   });

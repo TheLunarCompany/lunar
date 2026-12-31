@@ -1,6 +1,11 @@
 import z from "zod/v4";
 import { TenantId, tenantIdSchema } from "@aigw/core/tenancy";
-import { DecodeResult, StringCodec, zodValueCodec } from "./codec.js";
+import {
+  DecodeResult,
+  EncodeResult,
+  StringCodec,
+  zodValueCodec,
+} from "./codec.js";
 import { KeyScope } from "./keyspace.js";
 
 // Build time: declared once in toolkit-redis and handed to the builder.
@@ -46,8 +51,11 @@ export function tenantEnvelopeCodec<V>(
   messageCodec: StringCodec<V>,
 ): StringCodec<TenantEnvelope<V>> {
   return {
-    encode: ({ tenantId, message }): string =>
-      envelopeCodec.encode({ tenantId, message: messageCodec.encode(message) }),
+    encode: ({ tenantId, message }): EncodeResult<string> => {
+      const encoded = messageCodec.encode(message);
+      if (encoded._kind === "failure") return encoded;
+      return envelopeCodec.encode({ tenantId, message: encoded.value });
+    },
     decode: (encoded): DecodeResult<TenantEnvelope<V>> => {
       const envelope = envelopeCodec.decode(encoded);
       if (envelope._kind === "failure") return envelope;

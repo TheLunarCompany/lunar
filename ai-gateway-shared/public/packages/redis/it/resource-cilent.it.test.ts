@@ -1,6 +1,7 @@
 import { buildLogger, loggableError } from "@aigw/core/logging";
 import { createClient } from "redis";
 import z from "zod/v4";
+import { encodedOrThrow } from "../src/client/encode-error.js";
 import { getBuilder } from "../src/client/builder.js";
 import { zodValueCodec, zodKeyCodec } from "../src/codec/codec.js";
 import { Resource } from "../src/codec/resource.js";
@@ -128,12 +129,22 @@ describe("Redis Client", () => {
       };
       await personResourceClient.set(personId, profile);
       const initialTTL = await lowLevelClient.ttl(
-        personResource.at(Keyspace.installWide()).encodeItemKey(personId),
+        encodedOrThrow({
+          result: personResource
+            .at(Keyspace.installWide())
+            .encodeItemKey(personId),
+          subject: "key",
+        }),
       );
       expect(initialTTL).toBe(-1); // No expiration set initially
       await personResourceClient.expire(personId, { ttlS: 60 });
       const ttlAfterExpire = await lowLevelClient.ttl(
-        personResource.at(Keyspace.installWide()).encodeItemKey(personId),
+        encodedOrThrow({
+          result: personResource
+            .at(Keyspace.installWide())
+            .encodeItemKey(personId),
+          subject: "key",
+        }),
       );
       expect(ttlAfterExpire).toBeGreaterThanOrEqual(0); // Should be greater than or equal to 0
     });
@@ -274,9 +285,12 @@ describe("Redis Client", () => {
         currentResource.at(Keyspace.installWide()).indexKey,
       );
       expect(indexed).toEqual([
-        currentResource
-          .at(Keyspace.installWide())
-          .encodeItemKey({ jobId: "current" }),
+        encodedOrThrow({
+          result: currentResource
+            .at(Keyspace.installWide())
+            .encodeItemKey({ jobId: "current" }),
+          subject: "key",
+        }),
       ]);
     });
   });

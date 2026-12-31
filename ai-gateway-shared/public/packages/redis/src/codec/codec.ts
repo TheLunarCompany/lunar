@@ -1,12 +1,16 @@
 import { decryptJson, encryptJson, makeError } from "@aigw/core/data";
 import z from "zod/v4";
 
+export type EncodeResult<Enc> =
+  | { _kind: "success"; value: Enc }
+  | { _kind: "failure"; error: Error };
+
 export type DecodeResult<T> =
   | { _kind: "success"; value: T }
   | { _kind: "failure"; error: Error };
 
 export interface Codec<Enc, Dec> {
-  encode: (value: Dec) => Enc;
+  encode: (value: Dec) => EncodeResult<Enc>;
   decode: (encoded: Enc) => DecodeResult<Dec>;
 }
 
@@ -14,7 +18,7 @@ export type StringCodec<T> = Codec<string, T>;
 
 export function zodValueCodec<T>(schema: z.ZodType<T>): StringCodec<T> {
   return {
-    encode: (value: T) => JSON.stringify(checked(schema, value)),
+    encode: (value) => encodeChecked({ schema, value, toText: toJson }),
     decode: (encoded: string): DecodeResult<T> => {
       try {
         const parsed: unknown = JSON.parse(encoded);
@@ -31,10 +35,12 @@ export function zodValueCodec<T>(schema: z.ZodType<T>): StringCodec<T> {
 }
 
 export function zodKeyCodec<T>(schema: z.ZodType<T>): StringCodec<T> {
-  const encode = (value: T): string => {
-    const v = checked(schema, value);
-    return base64u.encodeString(JSON.stringify(v));
-  };
+  const encode = (value: T): EncodeResult<string> =>
+    encodeChecked({
+      schema,
+      value,
+      toText: (v) => base64u.encodeString(toJson(v)),
+    });
   const decode = (raw: string): DecodeResult<T> => {
     try {
       const json = base64u.decodeToString(raw);
@@ -53,7 +59,7 @@ export function zodKeyCodec<T>(schema: z.ZodType<T>): StringCodec<T> {
 
 export function zodMessageCodec<T>(schema: z.ZodType<T>): StringCodec<T> {
   return {
-    encode: (value: T) => JSON.stringify(checked(schema, value)),
+    encode: (value) => encodeChecked({ schema, value, toText: toJson }),
     decode: (encoded: string): DecodeResult<T> => {
       const parsed = schema.safeParse(JSON.parse(encoded));
       return parsed.success
@@ -68,7 +74,8 @@ export function encryptedValueCodec<T>(
   key: Buffer,
 ): StringCodec<T> {
   return {
-    encode: (value: T) => encryptJson(checked(schema, value), key),
+    encode: (value) =>
+      encodeChecked({ schema, value, toText: (v) => encryptJson(v, key) }),
     decode: (encoded: string): DecodeResult<T> => {
       try {
         const decrypted = decryptJson(encoded, key);
@@ -83,15 +90,37 @@ export function encryptedValueCodec<T>(
   };
 }
 
-// A value that breaks its own codec's schema is a bug at the caller; the issues ride along as the cause.
-function checked<T>(schema: z.ZodType<T>, value: T): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error("Value does not match its codec schema", {
-      cause: parsed.error,
-    });
+// Fails when the value breaks its schema (the issues are the cause) or can't be turned into text.
+function encodeChecked<T>(params: {
+  schema: z.ZodType<T>;
+  value: T;
+  toText: (checked: T) => string;
+}): EncodeResult<string> {
+  const { schema, value, toText } = params;
+  try {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      const error = new Error("Value does not match its codec schema", {
+        cause: parsed.error,
+      });
+      return { _kind: "failure", error };
+    }
+    return { _kind: "success", value: toText(parsed.data) };
+  } catch (e) {
+    // Not makeError: it prints what was thrown, which can hold the value, and can itself throw.
+    const error =
+      e instanceof Error
+        ? e
+        : new Error("Codec threw a value that is no Error");
+    return { _kind: "failure", error };
   }
-  return parsed.data;
+}
+
+// JSON.stringify is typed as string but returns undefined for a value with no JSON form.
+function toJson(value: unknown): string {
+  const json: string | undefined = JSON.stringify(value);
+  if (json === undefined) throw new Error("Value has no JSON form");
+  return json;
 }
 
 const base64u = {

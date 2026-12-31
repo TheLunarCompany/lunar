@@ -2,6 +2,7 @@ import { tenantIdSchema } from "@aigw/core/tenancy";
 import { buildLogger } from "@aigw/core/logging";
 import { createClient } from "redis";
 import z from "zod/v4";
+import { EncodeError, encodedOrThrow } from "../src/client/encode-error.js";
 import { getBuilder, RedisClientBuilder } from "../src/client/builder.js";
 import { SnapshotCacheUnavailableError } from "../src/client/snapshot-cache.js";
 import { zodKeyCodec, zodValueCodec } from "../src/codec/codec.js";
@@ -20,13 +21,23 @@ const fleetResource = new Resource<Scope, Instances, "tenant">({
   keyCodec: zodKeyCodec(scopeSchema),
   valueCodec: zodValueCodec(instancesSchema),
 });
+// Rules its types cannot express, so a well-typed key or value can still fail to encode.
+const strictFleetResource = new Resource<Scope, Instances, "tenant">({
+  name: "it-strict-snapshot-cache",
+  scope: "tenant",
+  keyCodec: zodKeyCodec(z.object({ scope: z.string().min(1) })),
+  valueCodec: zodValueCodec(z.array(z.object({ id: z.string().min(1) }))),
+});
 const acme = tenantIdSchema.parse("01937f5e-0000-7000-8000-000000000a01");
 const zenith = tenantIdSchema.parse("01937f5e-0000-7000-8000-000000000a02");
 const FLEET: Scope = { scope: "fleet" };
 const INSTANCES: Instances = [{ id: "a" }, { id: "b" }];
 
 const redisKeyOf = (key: Scope): string =>
-  fleetResource.at(Keyspace.tenant(acme)).encodeItemKey(key);
+  encodedOrThrow({
+    result: fleetResource.at(Keyspace.tenant(acme)).encodeItemKey(key),
+    subject: "key",
+  });
 const lockKeyOf = (key: Scope): string => `${redisKeyOf(key)}::lock`;
 
 // The expensive call: slow enough that concurrent readers really overlap.
@@ -254,5 +265,37 @@ describe("SnapshotCache (real Redis)", () => {
       expect.any(SnapshotCacheUnavailableError),
     ]);
     expect(fetch.calls).toBe(1);
+  });
+
+  it("refuses the read for a key that cannot be encoded", async () => {
+    const cache = podA
+      .buildTenantSnapshotCache({ resource: strictFleetResource, ttlS: 30 })
+      .forTenant(acme);
+    const goodFetch = new SlowFetch(10);
+    await cache.read(FLEET, goodFetch.fn);
+    expect(goodFetch.calls).toBe(1);
+
+    const fetch = new SlowFetch(10);
+    await expect(cache.read({ scope: "" }, fetch.fn)).rejects.toMatchObject({
+      name: "SnapshotCacheUnavailableError",
+      cause: expect.any(EncodeError),
+    });
+    expect(fetch.calls).toBe(0);
+  });
+
+  it("returns a fetched value that cannot be encoded, without caching it", async () => {
+    const cache = podA
+      .buildTenantSnapshotCache({ resource: strictFleetResource, ttlS: 30 })
+      .forTenant(acme);
+    await cache.read(FLEET, async () => INSTANCES);
+    await expect(lowLevel.keys("*")).resolves.toHaveLength(1);
+    await lowLevel.flushAll();
+
+    const unstorable: Instances = [{ id: "" }];
+    await expect(cache.read(FLEET, async () => unstorable)).resolves.toEqual(
+      unstorable,
+    );
+
+    await expect(lowLevel.keys("*")).resolves.toEqual([]);
   });
 });

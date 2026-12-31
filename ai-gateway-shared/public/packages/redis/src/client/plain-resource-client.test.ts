@@ -1,4 +1,5 @@
 import z from "zod/v4";
+import { encodedOrThrow } from "./encode-error.js";
 import { zodKeyCodec, zodValueCodec } from "../codec/codec.js";
 import { Resource } from "../codec/resource.js";
 import { Keyspace } from "../codec/keyspace.js";
@@ -16,12 +17,18 @@ describe("ResourceRedisClient index key", () => {
         valueCodec: zodValueCodec(valueSchema),
       });
 
-      const itemKey1 = resource
-        .at(Keyspace.installWide())
-        .encodeItemKey({ userId: "user-123" });
-      const itemKey2 = resource
-        .at(Keyspace.installWide())
-        .encodeItemKey({ userId: "user-456" });
+      const itemKey1 = encodedOrThrow({
+        result: resource
+          .at(Keyspace.installWide())
+          .encodeItemKey({ userId: "user-123" }),
+        subject: "key",
+      });
+      const itemKey2 = encodedOrThrow({
+        result: resource
+          .at(Keyspace.installWide())
+          .encodeItemKey({ userId: "user-456" }),
+        subject: "key",
+      });
       const indexKey = resource.at(Keyspace.installWide()).indexKey;
 
       // All keys should start with the same hash tag: {test-resource}

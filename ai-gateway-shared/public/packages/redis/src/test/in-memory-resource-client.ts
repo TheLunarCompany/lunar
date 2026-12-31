@@ -1,4 +1,5 @@
 import type { TenantId, TenantScoped } from "@aigw/core/tenancy";
+import { encodedItemKey, encodedItemValue } from "../client/encode-error.js";
 import { ResourceRedisClientI } from "../client/plain-resource-client.js";
 import { Keyspace } from "../codec/keyspace.js";
 import { GetAllResponse, Resource, ScopedResource } from "../codec/resource.js";
@@ -39,14 +40,18 @@ export class InMemoryResourceClient<K, V>
 
   async get(key: K): Promise<V | null> {
     this.record({ op: "get", key });
-    const entry = this.entries.get(this.resource.encodeItemKey(key));
+    const entry = this.entries.get(
+      encodedItemKey({ resource: this.resource, key }),
+    );
     return entry ? this.decodeValue(entry) : null;
   }
 
   async getMany(keys: K[]): Promise<GetAllResponse<K, V>> {
     this.record({ op: "getMany", keys });
     return keys.flatMap((key) => {
-      const entry = this.entries.get(this.resource.encodeItemKey(key));
+      const entry = this.entries.get(
+        encodedItemKey({ resource: this.resource, key }),
+      );
       return entry ? [{ key, value: this.decodeValue(entry) }] : [];
     });
   }
@@ -62,15 +67,15 @@ export class InMemoryResourceClient<K, V>
   async set(key: K, value: V, options?: { ttlS?: number }): Promise<void> {
     const ttlS = options?.ttlS;
     this.record({ op: "set", key, value, ...(ttlS != null ? { ttlS } : {}) });
-    this.entries.set(this.resource.encodeItemKey(key), {
-      encodedValue: this.resource.valueCodec.encode(value),
+    this.entries.set(encodedItemKey({ resource: this.resource, key }), {
+      encodedValue: encodedItemValue({ resource: this.resource, value }),
       ttlS,
     });
   }
 
   async expire(key: K, props: { ttlS: number }): Promise<void> {
     this.record({ op: "expire", key, ttlS: props.ttlS });
-    const rawKey = this.resource.encodeItemKey(key);
+    const rawKey = encodedItemKey({ resource: this.resource, key });
     const entry = this.entries.get(rawKey);
     if (entry) {
       this.entries.set(rawKey, { ...entry, ttlS: props.ttlS });
@@ -79,20 +84,21 @@ export class InMemoryResourceClient<K, V>
 
   async del(key: K): Promise<void> {
     this.record({ op: "del", key });
-    this.entries.delete(this.resource.encodeItemKey(key));
+    this.entries.delete(encodedItemKey({ resource: this.resource, key }));
   }
 
   // Arranges state before the code under test runs: stored like set, not logged.
   seed(key: K, value: V, options?: { ttlS?: number }): void {
-    this.entries.set(this.resource.encodeItemKey(key), {
-      encodedValue: this.resource.valueCodec.encode(value),
+    this.entries.set(encodedItemKey({ resource: this.resource, key }), {
+      encodedValue: encodedItemValue({ resource: this.resource, value }),
       ttlS: options?.ttlS,
     });
   }
 
   // The TTL the item was last stored with; undefined when absent or stored without one.
   ttlOf(key: K): number | undefined {
-    return this.entries.get(this.resource.encodeItemKey(key))?.ttlS;
+    return this.entries.get(encodedItemKey({ resource: this.resource, key }))
+      ?.ttlS;
   }
 
   private record(call: ResourceClientCall<K, V>): void {

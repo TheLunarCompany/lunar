@@ -1,4 +1,5 @@
 import { ScopedSingletonResource } from "../codec/resource.js";
+import { encodedOrThrow } from "./encode-error.js";
 import { DecodeError } from "./plain-resource-client.js";
 import { InternalRedisClient } from "./builder.js";
 
@@ -19,7 +20,10 @@ export class SingletonResourceClient<V> implements SingletonResourceClientI<V> {
   ) {}
 
   async set(value: V): Promise<void> {
-    const encoded = this.resource.valueCodec.encode(value);
+    const encoded = encodedOrThrow({
+      result: this.resource.valueCodec.encode(value),
+      subject: `value of singleton resource "${this.resource.key}"`,
+    });
     await this.client.set(this.resource.key, encoded);
   }
 

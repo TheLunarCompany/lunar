@@ -1,4 +1,5 @@
 import z from "zod/v4";
+import { encodedOrThrow } from "../client/encode-error.js";
 import { zodKeyCodec, zodValueCodec } from "./codec.js";
 import { Resource } from "./resource.js";
 import { Keyspace } from "./keyspace.js";
@@ -20,9 +21,10 @@ describe("Resource", () => {
       });
 
       const originalKey = { name: "Alice", id: 42 };
-      const encoded = resource
-        .at(Keyspace.installWide())
-        .encodeItemKey(originalKey);
+      const encoded = encodedOrThrow({
+        result: resource.at(Keyspace.installWide()).encodeItemKey(originalKey),
+        subject: "key",
+      });
       const decoded = resource
         .at(Keyspace.installWide())
         .decodeItemKey(encoded);

@@ -2,6 +2,7 @@ import { tenantIdSchema } from "@aigw/core/tenancy";
 import { noOpLogger } from "@aigw/core/logging";
 import { createClient } from "redis";
 import z from "zod/v4";
+import { EncodeError, encodedOrThrow } from "../src/client/encode-error.js";
 import { getBuilder } from "../src/client/builder.js";
 import { zodKeyCodec, zodValueCodec } from "../src/codec/codec.js";
 import { Keyspace } from "../src/codec/keyspace.js";
@@ -37,7 +38,7 @@ const writeLock = new Lock({ name: "it-tenant-write", scope: "tenant" });
 const ownerLock = new KeyedLock({
   name: "it-tenant-owner",
   scope: "tenant",
-  keyCodec: zodKeyCodec(z.string()),
+  keyCodec: zodKeyCodec(z.string().min(1)),
 });
 
 const NOTE = { noteId: "n1" };
@@ -151,7 +152,10 @@ describe("tenant keyspace", () => {
       const keys = await lowLevelClient.keys("*");
       const acmeTag = `{${acme}:it-note}`;
       const zenithTag = `{${zenith}:it-note}`;
-      const encodedNote = zodKeyCodec(noteKeySchema).encode(NOTE);
+      const encodedNote = encodedOrThrow({
+        result: zodKeyCodec(noteKeySchema).encode(NOTE),
+        subject: "key",
+      });
       expect(keys.sort()).toEqual(
         [
           `${acmeTag}::${encodedNote}`,
@@ -167,9 +171,12 @@ describe("tenant keyspace", () => {
 
       await expect(
         lowLevelClient.exists(
-          installWideNoteResource
-            .at(Keyspace.installWide())
-            .encodeItemKey(NOTE),
+          encodedOrThrow({
+            result: installWideNoteResource
+              .at(Keyspace.installWide())
+              .encodeItemKey(NOTE),
+            subject: "key",
+          }),
         ),
       ).resolves.toBe(1);
     });
@@ -302,6 +309,25 @@ describe("tenant keyspace", () => {
       holder.release();
       await expect(holding).resolves.toBe("held");
       expect(attempt).toEqual({ acquired: true, result: "ran" });
+    });
+
+    it("rejects a key that cannot be encoded, without running the work", async () => {
+      const ran: string[] = [];
+      const work = async () => {
+        ran.push("work");
+        return "ran";
+      };
+      const locks = ownerLocks.forTenant(acme);
+      await expect(locks.forKey("owner-1").tryWithLock(work)).resolves.toEqual({
+        acquired: true,
+        result: "ran",
+      });
+      expect(ran).toEqual(["work"]);
+
+      const lock = locks.forKey("");
+      await expect(lock.withLock(work)).rejects.toThrow(EncodeError);
+      await expect(lock.tryWithLock(work)).rejects.toThrow(EncodeError);
+      expect(ran).toEqual(["work"]);
     });
   });
 });

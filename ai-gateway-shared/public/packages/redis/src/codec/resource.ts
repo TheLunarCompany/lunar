@@ -1,4 +1,4 @@
-import { StringCodec, DecodeResult } from "./codec.js";
+import { StringCodec, DecodeResult, EncodeResult } from "./codec.js";
 import { KeyScope, Keyspace } from "./keyspace.js";
 
 export const KEY_DELIMITER = "::";
@@ -11,7 +11,7 @@ export interface ScopedResource<K, V> {
   // The set of item keys getAll reads. Same hash tag as the items, so an item
   // and its index entry are written in one MULTI on one slot.
   readonly indexKey: string;
-  encodeItemKey(key: K): string;
+  encodeItemKey(key: K): EncodeResult<string>;
   decodeItemKey(rawKey: string): DecodeResult<K>;
 }
 
@@ -41,8 +41,14 @@ export class Resource<K, V, S extends KeyScope> {
       name: this.name,
       valueCodec: this.valueCodec,
       indexKey: `${tag}${KEY_DELIMITER}idx`,
-      encodeItemKey: (key): string =>
-        `${tag}${KEY_DELIMITER}${keyCodec.encode(key)}`,
+      encodeItemKey: (key): EncodeResult<string> => {
+        const encoded = keyCodec.encode(key);
+        if (encoded._kind === "failure") return encoded;
+        return {
+          _kind: "success",
+          value: `${tag}${KEY_DELIMITER}${encoded.value}`,
+        };
+      },
       decodeItemKey: (rawKey): DecodeResult<K> => {
         const [_tag, payload, ..._rest] = rawKey.split(KEY_DELIMITER);
         if (!payload) {

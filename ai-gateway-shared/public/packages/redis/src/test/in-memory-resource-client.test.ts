@@ -1,5 +1,6 @@
 import { tenantIdSchema } from "@aigw/core/tenancy";
 import z from "zod/v4";
+import { EncodeError } from "../client/encode-error.js";
 import { zodKeyCodec, zodValueCodec } from "../codec/codec.js";
 import { Resource } from "../codec/resource.js";
 import {
@@ -121,6 +122,55 @@ describe("InMemoryResourceClient", () => {
         { key: RED, value: { size: 3 } },
       ]);
     });
+  });
+});
+
+describe("InMemoryResourceClient given input its codec cannot encode", () => {
+  const strictResource = new Resource({
+    name: "widget",
+    scope: "installWide",
+    keyCodec: zodKeyCodec(z.object({ name: z.string().min(1) })),
+    valueCodec: zodValueCodec(z.object({ label: z.string().min(1) })),
+  });
+  const GOOD_KEY = { name: "red" };
+  const BAD_KEY = { name: "" };
+  const GOOD = { label: "a" };
+  const BAD = { label: "" };
+  const buildClient = () =>
+    InMemoryResourceClient.forInstallWide(strictResource);
+
+  it("rejects a set and stores nothing", async () => {
+    const client = buildClient();
+
+    await client.set(GOOD_KEY, GOOD);
+    await expect(client.getAll()).resolves.toHaveLength(1);
+    await client.del(GOOD_KEY);
+
+    await expect(client.set(BAD_KEY, GOOD)).rejects.toThrow(EncodeError);
+    await expect(client.set(GOOD_KEY, BAD)).rejects.toThrow(EncodeError);
+
+    await expect(client.getAll()).resolves.toEqual([]);
+  });
+
+  it("rejects the other keyed calls", async () => {
+    const client = buildClient();
+
+    await expect(client.get(BAD_KEY)).rejects.toThrow(EncodeError);
+    await expect(client.getMany([GOOD_KEY, BAD_KEY])).rejects.toThrow(
+      EncodeError,
+    );
+    await expect(client.expire(BAD_KEY, { ttlS: 5 })).rejects.toThrow(
+      EncodeError,
+    );
+    await expect(client.del(BAD_KEY)).rejects.toThrow(EncodeError);
+  });
+
+  it("throws from the sync test helpers", () => {
+    const client = buildClient();
+
+    expect(() => client.seed(BAD_KEY, GOOD)).toThrow(EncodeError);
+    expect(() => client.seed(GOOD_KEY, BAD)).toThrow(EncodeError);
+    expect(() => client.ttlOf(BAD_KEY)).toThrow(EncodeError);
   });
 });
 

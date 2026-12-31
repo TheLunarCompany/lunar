@@ -1,4 +1,4 @@
-import { StringCodec } from "./codec.js";
+import { EncodeResult, StringCodec } from "./codec.js";
 import { KeyScope, Keyspace } from "./keyspace.js";
 import { KEY_DELIMITER } from "./resource.js";
 
@@ -32,9 +32,16 @@ export class KeyedLock<K, S extends KeyScope> {
     this.keyCodec = props.keyCodec;
   }
 
-  at(keyspace: Keyspace): (key: K) => string {
+  at(keyspace: Keyspace): (key: K) => EncodeResult<string> {
     const tag = keyspace.hashTag(this.name);
-    return (key) => `${tag}${KEY_DELIMITER}${this.keyCodec.encode(key)}`;
+    return (key) => {
+      const encoded = this.keyCodec.encode(key);
+      if (encoded._kind === "failure") return encoded;
+      return {
+        _kind: "success",
+        value: `${tag}${KEY_DELIMITER}${encoded.value}`,
+      };
+    };
   }
 }
 

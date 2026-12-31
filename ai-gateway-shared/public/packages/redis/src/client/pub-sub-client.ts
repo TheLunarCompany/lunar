@@ -6,6 +6,7 @@ import {
   tenantEnvelopeCodec,
 } from "../codec/message.js";
 import { KeyScope } from "../codec/keyspace.js";
+import { encodedOrThrow } from "./encode-error.js";
 import { InternalRedisClient } from "./builder.js";
 
 export interface PubSubFailureCallbacks {
@@ -60,7 +61,10 @@ export class PubSubRedisClient<V, C extends object | null = null>
   ) {}
 
   async publish(message: V, channelParams: C): Promise<void> {
-    const encodedMessage = this.message.messageCodec.encode(message);
+    const encodedMessage = encodedOrThrow({
+      result: this.message.messageCodec.encode(message),
+      subject: "pub/sub message",
+    });
     return await this.client
       .publish(this.message.channel.build(channelParams), encodedMessage)
       .then(() => {});

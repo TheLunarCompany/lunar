@@ -1,4 +1,5 @@
 export * from "./builder.js";
+export { EncodeError } from "./encode-error.js";
 export * from "./plain-resource-client.js";
 export * from "./unindexed-resource-client.js";
 export * from "./pub-sub-client.js";

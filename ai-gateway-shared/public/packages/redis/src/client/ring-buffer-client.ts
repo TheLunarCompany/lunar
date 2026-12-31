@@ -1,5 +1,6 @@
 import { InternalRedisClient } from "./builder.js";
 import { ScopedRingBuffer } from "../codec/ring-buffer.js";
+import { encodedOrThrow } from "./encode-error.js";
 import { DecodeError } from "./plain-resource-client.js";
 
 export interface RingBufferClientI<V> {
@@ -17,7 +18,12 @@ export class RingBufferClient<V> implements RingBufferClientI<V> {
 
   async push(values: V[]): Promise<void> {
     if (values.length === 0) return;
-    const encoded = values.map((v) => this.ringBuffer.valueCodec.encode(v));
+    const encoded = values.map((v) =>
+      encodedOrThrow({
+        result: this.ringBuffer.valueCodec.encode(v),
+        subject: `value of ring buffer "${this.ringBuffer.name}"`,
+      }),
+    );
     await this.client
       .multi()
       .lPush(this.ringBuffer.key, encoded)

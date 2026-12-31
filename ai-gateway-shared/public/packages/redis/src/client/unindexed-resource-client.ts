@@ -1,5 +1,6 @@
 import { InternalRedisClient } from "./builder.js";
 import { ScopedResource } from "../codec/resource.js";
+import { encodedItemKey, encodedItemValue } from "./encode-error.js";
 import { DecodeError } from "./plain-resource-client.js";
 
 export interface UnindexedResourceClientI<K, V> {
@@ -23,14 +24,14 @@ export class UnindexedResourceClient<K, V>
   async set(key: K, value: V, options?: { ttlS?: number }): Promise<void> {
     const setOptions = options?.ttlS != null ? { EX: options.ttlS } : undefined;
     await this.client.set(
-      this.resource.encodeItemKey(key),
-      this.resource.valueCodec.encode(value),
+      encodedItemKey({ resource: this.resource, key }),
+      encodedItemValue({ resource: this.resource, value }),
       setOptions,
     );
   }
 
   async get(key: K): Promise<V | null> {
-    const keyStr = this.resource.encodeItemKey(key);
+    const keyStr = encodedItemKey({ resource: this.resource, key });
     const rawString = await this.client.get(keyStr);
     if (rawString === null) {
       return null;
@@ -47,10 +48,13 @@ export class UnindexedResourceClient<K, V>
   }
 
   async expire(key: K, props: { ttlS: number }): Promise<void> {
-    await this.client.expire(this.resource.encodeItemKey(key), props.ttlS);
+    await this.client.expire(
+      encodedItemKey({ resource: this.resource, key }),
+      props.ttlS,
+    );
   }
 
   async del(key: K): Promise<void> {
-    await this.client.del(this.resource.encodeItemKey(key));
+    await this.client.del(encodedItemKey({ resource: this.resource, key }));
   }
 }

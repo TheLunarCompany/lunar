@@ -3,6 +3,8 @@ import type { TenantScoped } from "@aigw/core/tenancy";
 import { createClient, createCluster } from "redis";
 import { Logger } from "winston";
 import { loggableError } from "@aigw/core/logging";
+import { EncodeResult } from "../codec/codec.js";
+import { EncodeError, encodedItemKey } from "./encode-error.js";
 import { ResourceRedisClient } from "./plain-resource-client.js";
 import { UnindexedResourceClient } from "./unindexed-resource-client.js";
 import { SingletonResourceClient } from "./singleton-resource-client.js";
@@ -20,9 +22,11 @@ import { PubSub } from "../codec/message.js";
 import {
   KeyedLockClientI,
   LockClient,
+  LockClientI,
   WithLockOptions,
   withLock,
 } from "./lock.js";
+import { RejectingLockClient } from "./rejecting-lock-client.js";
 import { IntervalGate } from "./interval-gate.js";
 import { RingBufferClient } from "./ring-buffer-client.js";
 import { RingBuffer, ScopedRingBuffer } from "../codec/ring-buffer.js";
@@ -153,11 +157,23 @@ export function getBuilder(
   const lockClient = (key: string, options?: WithLockOptions): LockClient =>
     new LockClient(client, key, options);
 
-  const keyedLockClient = <K>(
-    keyOf: (key: K) => string,
-    options?: WithLockOptions,
-  ): KeyedLockClientI<K> => ({
-    forKey: (key) => lockClient(keyOf(key), options),
+  const keyedLockClient = <K>(params: {
+    name: string;
+    keyOf: (key: K) => EncodeResult<string>;
+    options?: WithLockOptions;
+  }): KeyedLockClientI<K> => ({
+    forKey: (key): LockClientI => {
+      const lockKey = params.keyOf(key);
+      if (lockKey._kind === "success") {
+        return lockClient(lockKey.value, params.options);
+      }
+      return new RejectingLockClient(
+        new EncodeError({
+          subject: `key of lock "${params.name}"`,
+          cause: lockKey.error,
+        }),
+      );
+    },
   });
 
   const ringBufferClient = <V>(
@@ -171,13 +187,10 @@ export function getBuilder(
     new SnapshotCache<K, V>({
       store: unindexedResourceClient(scoped),
       // Lock key derived from the item key: same hash tag, same cluster slot.
-      runUnderLock: (key, fn) =>
-        withLock(
-          client,
-          `${scoped.encodeItemKey(key)}::lock`,
-          fn,
-          params.lockOptions,
-        ),
+      runUnderLock: async <T>(key: K, fn: () => Promise<T>): Promise<T> => {
+        const itemKey = encodedItemKey({ resource: scoped, key });
+        return withLock(client, `${itemKey}::lock`, fn, params.lockOptions);
+      },
       ttlS: params.ttlS,
       logger,
     });
@@ -245,7 +258,11 @@ export function getBuilder(
     }),
     buildTenantKeyedLockClient: (lock, options) => ({
       forTenant: (tenantId) =>
-        keyedLockClient(lock.at(Keyspace.tenant(tenantId)), options),
+        keyedLockClient({
+          name: lock.name,
+          keyOf: lock.at(Keyspace.tenant(tenantId)),
+          options,
+        }),
     }),
 
     // Gates: run roughly once per interval, install-wide.
