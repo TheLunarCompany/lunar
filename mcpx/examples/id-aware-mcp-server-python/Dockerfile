@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15.3-slim
 
 # Non-root runtime user. Customers deploying their own MCP servers should
 # follow the same pattern — see README "Running as non-root" section.
